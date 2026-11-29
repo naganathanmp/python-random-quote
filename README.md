@@ -1,17 +1,50 @@
-# Let's Write a Python Quote Bot!
+# TA Reimburse
 
-This repository will get you started with building a quote bot in Python. It's meant to be used along with the [Learning Lab](https://lab.github.com) intro to Python.
+**Snap your travel bills. Get a signed, ready-to-submit TA claim.**
 
-When complete, you'll be able to grab random quotes from the command line, like this:
+TA Reimburse is an Android app that turns a pile of travel bills into a travel allowance (TA)
+claim in minutes. It reads each bill on the phone, fills the annexure, checks the bill, and
+produces a signed Excel statement and one combined PDF.
 
-> **$** python get-quote.py
-> 
-> Keep it logically awesome
-> 
-> **$** python get-quote.py
-> 
-> Speak like a human
+I'm an auditor, not a developer. I built this app by "vibe coding": I described the problem in
+plain English, and an AI coding assistant wrote the code with me, one round of feedback at a time.
 
-## Start the Tutorial
+## Download
 
-You can find your next step in [this repo's issues](../../issues/)!
+**[Download TA Reimburse v2.1.0 (APK)](https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.1.0.apk)**
+
+It needs Android 10 or newer. Open the file on your phone and allow "Install unknown apps" when
+Android asks. New versions install over old ones and keep your claims.
+
+## What it does
+
+| | |
+| --- | --- |
+| **Capture** | Camera, batch scanning, or upload many photos, PDFs or a ZIP at once |
+| **Read** | An AI model and text recognition on the phone read the date, amount, vendor and bill number. Nothing is sent to the cloud. |
+| **Fill** | Accounting head picked automatically; remarks written in the house style of past claims |
+| **Check** | Flags duplicate, edited or AI-generated bills across all claims |
+| **Export** | Excel annexure, one combined PDF and renamed receipts, all digitally signed |
+| **Team** | Optional shared claims with invites, sync and chat (Supabase server) |
+| **Make it yours** | Light or dark mode, accent colours, text size, Indian or international number format, reminders, weekly backup |
+
+## Your data
+
+- Bills are read on the phone. The AI model is downloaded once and then works offline.
+- Team sync is off unless you turn it on. When it is on, each member sees only the claims they
+  were invited to.
+- Backups go only to a folder you choose.
+
+## In this repository
+
+| Folder | What's in it |
+| --- | --- |
+| [`android-ta-reimbursement/`](android-ta-reimbursement/) | The app: source code, tests and [full release notes](android-ta-reimbursement/README.md) |
+| [`android-ta-reimbursement/release/`](android-ta-reimbursement/release/) | The installable APK and sample outputs |
+| [`android-ta-reimbursement/server/`](android-ta-reimbursement/server/) | Setup script and guide for the team-sync server |
+| [`android-ta-reimbursement/powerapps/`](android-ta-reimbursement/powerapps/) | A step-by-step prompt for rebuilding the app in Microsoft Power Apps |
+
+**Built with:** Kotlin, Jetpack Compose, Room, MediaPipe (on-device AI), ML Kit text recognition,
+BouncyCastle (signing) and Supabase.
+
+`get-quote.py` and `quotes.txt` are left over from the Python tutorial this repository started as.
