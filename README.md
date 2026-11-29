@@ -16,6 +16,13 @@ plain English, and an AI coding assistant wrote the code with me, one round of f
 It needs Android 10 or newer. Open the file on your phone and allow "Install unknown apps" when
 Android asks. New versions install over old ones and keep your claims.
 
+## User guide
+
+A visual, step-by-step guide: installing, scanning bills, team claims and common questions.
+
+- **[Read the user guide online](https://naganathanmp.github.io/python-random-quote/android-ta-reimbursement/docs/TA-Reimburse-User-Guide.html)**
+- [Download the guide (ZIP, open the HTML file in any browser)](https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-User-Guide.zip)
+
 ## What it does
 
 | | |
@@ -40,7 +47,8 @@ Android asks. New versions install over old ones and keep your claims.
 | Folder | What's in it |
 | --- | --- |
 | [`android-ta-reimbursement/`](android-ta-reimbursement/) | The app: source code, tests and [full release notes](android-ta-reimbursement/README.md) |
-| [`android-ta-reimbursement/release/`](android-ta-reimbursement/release/) | The installable APK and sample outputs |
+| [`android-ta-reimbursement/release/`](android-ta-reimbursement/release/) | The installable APK, the user guide ZIP and sample outputs |
+| [`android-ta-reimbursement/docs/`](android-ta-reimbursement/docs/) | The user guide as a web page |
 | [`android-ta-reimbursement/server/`](android-ta-reimbursement/server/) | Setup script and guide for the team-sync server |
 | [`android-ta-reimbursement/powerapps/`](android-ta-reimbursement/powerapps/) | A step-by-step prompt for rebuilding the app in Microsoft Power Apps |
 

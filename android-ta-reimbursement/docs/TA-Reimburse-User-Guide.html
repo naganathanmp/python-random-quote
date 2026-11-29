@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TA Reimburse Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: airport & railway wayfinding. Paper-white field, graphite ink, signal-yellow signs.
+   Hero = live split-flap departure board + dotted route map with spark trails.
+   Each chapter opens with a yellow gate sign (A, B, C…); clicks throw small sparks. */
+:root{
+  --paper:#f2f1ed; --paper-2:#e8e6df; --card:#fbfaf7; --ink:#16181c; --ink-2:#585b62; --rule:#cfccc3;
+  --sign:#ffcc00; --sign-ink:#16181c; --board:#121418; --board-2:#1c1f25; --flap:#f3efe3; --amber:#ffb000;
+  --route:#0a7cff; --ok:#12804a; --bad:#c3261c; --warn-bg:#fff3c2; --warn-ink:#6b4a00;
+  --f-sign:"Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body:"IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --r:6px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#0f1114; --paper-2:#171a1f; --card:#181b20; --ink:#ecebe6; --ink-2:#a3a6ad; --rule:#2d3138;
+  --sign:#ffcc00; --sign-ink:#16181c; --board:#08090b; --board-2:#14171c; --flap:#f3efe3; --amber:#ffb000;
+  --route:#4c9dff; --ok:#3ccf87; --bad:#ff7a6e; --warn-bg:#3a2f0a; --warn-ink:#ffd970; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#0f1114; --paper-2:#171a1f; --card:#181b20; --ink:#ecebe6; --ink-2:#a3a6ad; --rule:#2d3138;
+  --sign:#ffcc00; --sign-ink:#16181c; --board:#08090b; --board-2:#14171c; --flap:#f3efe3; --amber:#ffb000;
+  --route:#4c9dff; --ok:#3ccf87; --bad:#ff7a6e; --warn-bg:#3a2f0a; --warn-ink:#ffd970; color-scheme:dark}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--paper);color:var(--ink);font:400 15.5px/1.6 var(--f-body);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--sign);outline-offset:2px}
+.wrap{max-width:1160px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--f-sign);text-wrap:balance;margin:0}
+p{margin:0}
+.mono{font-family:var(--f-mono);font-size:.9em}
+.eyebrow{font:500 .72rem/1.2 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+
+/* ---------- top bar: a station sign */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--board)}
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--board);color:#f3f1ea}
+.topbar .wrap{display:flex;align-items:center;gap:16px;min-height:54px}
+.brand{display:flex;align-items:center;gap:10px;font:700 .95rem var(--f-sign);letter-spacing:.01em;white-space:nowrap}
+.logo{display:grid;place-items:center;width:28px;height:28px;background:var(--sign);color:var(--sign-ink);font:800 .95rem var(--f-sign);border-radius:4px}
+.nav{flex:1;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;min-width:0}
+.nav::-webkit-scrollbar{display:none}
+.nav a{display:flex;align-items:center;gap:7px;padding:8px 11px;text-decoration:none;font:500 .82rem var(--f-body);color:#c9c7c0;white-space:nowrap;border-radius:4px}
+.nav a b{display:grid;place-items:center;width:18px;height:18px;background:#2a2e35;color:#fff;font:700 .68rem var(--f-sign);border-radius:3px}
+.nav a:hover{background:#22262d;color:#fff}
+.nav a:hover b{background:var(--sign);color:var(--sign-ink)}
+.dl{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;background:var(--sign);color:var(--sign-ink);font:700 .82rem var(--f-sign);text-decoration:none;border-radius:4px;white-space:nowrap}
+.progress-pill{font:500 .72rem var(--f-mono);color:#9da0a8;white-space:nowrap}
+/* light / dark switch: a two-position sign toggle */
+.mode{position:relative;display:flex;align-items:center;gap:0;padding:3px;border:1px solid #3a3e46;border-radius:6px;background:#1d2027;cursor:pointer}
+.mode span{display:grid;place-items:center;width:28px;height:26px;border-radius:4px;color:#8c9099;font-size:.95rem;transition:background .15s,color .15s}
+.mode .sun{background:var(--sign);color:var(--sign-ink)}
+.is-dark .mode .sun{background:transparent;color:#8c9099}
+.is-dark .mode .moon{background:var(--sign);color:var(--sign-ink)}
+@media (max-width:820px){.nav,.progress-pill{display:none}.topbar .wrap{justify-content:space-between}}
+
+/* ---------- hero */
+.hero{padding-block:clamp(28px,5vw,56px) 0}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:end}
+@media (max-width:900px){.hero-grid{grid-template-columns:1fr}}
+.hero h1{font:800 clamp(3rem,8.2vw,6.6rem)/.9 var(--f-sign);font-stretch:85%;letter-spacing:-.025em;margin-block:14px 18px}
+.hero h1 em{font-style:normal;background:var(--sign);color:var(--sign-ink);padding:0 .12em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.lede{max-width:52ch;color:var(--ink-2);font-size:1.02rem}
+.cta-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;cursor:pointer;border-radius:var(--r);padding:12px 18px;font:700 .9rem var(--f-sign);letter-spacing:.01em;text-decoration:none;transition:transform .08s ease,background .12s}
+.btn:active{transform:translateY(1px)}
+.btn-primary{background:var(--ink);color:var(--paper)}
+.btn-primary:hover{background:var(--route);color:#fff}
+.btn-ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn .arr{display:inline-block;transition:transform .15s}
+.btn:hover .arr{transform:translateX(3px)}
+.facts{display:flex;flex-wrap:wrap;gap:0;margin-top:26px;border-top:1px solid var(--rule)}
+.facts span{flex:1 1 140px;padding:12px 14px 0 0;font-size:.82rem;color:var(--ink-2)}
+.facts b{display:block;font:700 1.25rem var(--f-sign);color:var(--ink)}
+
+/* departure board */
+.board{background:var(--board);border-radius:10px;padding:14px;color:var(--flap);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 50px -20px rgba(0,0,0,.45)}
+.board-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;font:600 .7rem var(--f-mono);letter-spacing:.16em;color:var(--amber)}
+.board-head .clock{color:#c9c7c0}
+.board-cols,.row{display:grid;grid-template-columns:4.2em 4.2em 1fr 6.4em;gap:8px;align-items:center}
+.board-cols{font:500 .62rem var(--f-mono);letter-spacing:.14em;color:#7d818a;padding:0 2px 6px}
+.row{padding:6px 2px;border-top:1px solid #23262d}
+.cells{display:flex;gap:2px;flex-wrap:nowrap;overflow:hidden}
+.c{display:inline-grid;place-items:center;width:1.05em;height:1.45em;background:var(--board-2);border-radius:2px;font:600 clamp(.72rem,1.6vw,.95rem)/1 var(--f-mono);color:var(--flap);position:relative}
+.c::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(0,0,0,.55)}
+.c.flip{animation:flip .09s linear}
+@keyframes flip{50%{transform:scaleY(.15)}}
+.st-ok .c{color:#7dffb2}.st-go .c{color:var(--amber)}
+@media (max-width:520px){.board-cols,.row{grid-template-columns:3.6em 3.6em 1fr}.board-cols span:last-child,.row .st{display:none}}
+
+/* route map */
+.routes{position:relative;margin-top:clamp(22px,4vw,40px);height:clamp(200px,30vw,320px);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.routes canvas{position:absolute;inset:0;width:100%;height:100%}
+.routes figcaption{position:absolute;left:0;bottom:8px;font:500 .68rem var(--f-mono);letter-spacing:.12em;color:var(--ink-2)}
+
+/* ---------- chapters */
+main section{padding-block:clamp(36px,6vw,64px) 0}
+main section>.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+.ticket{min-width:0}
+.ticket-body{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-width:0}
+.stub{display:flex;align-items:stretch;background:var(--sign);color:var(--sign-ink);border-radius:var(--r);overflow:hidden;margin-bottom:18px;min-height:58px}
+.stub .gate{display:grid;place-items:center;min-width:58px;padding:0 12px;background:var(--sign-ink);color:var(--sign);font:800 1.6rem var(--f-sign)}
+.stub .no{display:none}
+.stub .what{flex:1;display:flex;align-items:center;padding:0 18px;font:800 clamp(1.05rem,2.4vw,1.35rem) var(--f-sign);letter-spacing:.01em;text-transform:none}
+.stub::after{content:"→";display:grid;place-items:center;padding:0 18px;font:800 1.6rem var(--f-sign)}
+.ticket-body>h2{font:800 clamp(1.9rem,4.6vw,3.2rem)/1 var(--f-sign);font-stretch:88%;letter-spacing:-.02em;max-width:22ch}
+.ticket-body>p{max-width:64ch;color:var(--ink-2)}
+@supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){
+  .stub{animation:slidein linear both;animation-timeline:view();animation-range:entry 0% entry 60%}
+  @keyframes slidein{from{clip-path:inset(0 calc(100% - 58px) 0 0)}to{clip-path:inset(0 0 0 0)}}
+}}
+
+/* ---------- disclaimer */
+.notice{position:relative;background:var(--card);border:1px solid var(--rule);border-left:6px solid var(--sign);border-radius:var(--r);padding:18px 20px}
+.notice h3{font:800 1.15rem var(--f-sign);margin-bottom:8px}
+.notice ul{margin:0;padding-left:1.1em;display:grid;gap:6px;color:var(--ink-2)}
+.notice b{color:var(--ink)}
+.stampmark{display:inline-block;margin-bottom:8px;font:600 .66rem var(--f-mono);letter-spacing:.16em;padding:4px 8px;background:var(--ink);color:var(--paper);border-radius:3px}
+
+/* ---------- install wizard */
+.wizard{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:20px;background:var(--card);border:1px solid var(--rule);border-radius:var(--r);padding:clamp(12px,2.4vw,22px)}
+@media (max-width:760px){.wizard{grid-template-columns:1fr}}
+.steps{display:grid;gap:4px;align-content:start;counter-reset:s}
+.step-btn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;border:0;border-radius:4px;background:transparent;color:var(--ink);font:500 .9rem var(--f-body);cursor:pointer}
+.step-btn:hover{background:var(--paper-2)}
+.step-btn[aria-current="step"]{background:var(--ink);color:var(--paper)}
+.step-btn .dot{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:3px;background:var(--paper-2);color:var(--ink);font:700 .75rem var(--f-mono)}
+.step-btn[aria-current="step"] .dot{background:var(--sign);color:var(--sign-ink)}
+.step-btn.done .dot{background:var(--ok);color:#fff}
+.step-panel{display:grid;gap:12px;min-width:0}
+.step-panel h3{font:800 1.6rem/1.1 var(--f-sign)}
+.step-panel ul{margin:0;padding-left:1.2em}
+.tip{background:var(--paper-2);border-radius:var(--r);padding:12px 14px;font-size:.92rem}
+.why{color:var(--ink-2);font-size:.88rem}
+.warnbox{background:var(--warn-bg);color:var(--warn-ink);border-radius:var(--r);padding:12px 14px;font-size:.92rem}
+.screen-msg{background:#1f2228;color:#eeece6;border-radius:12px;padding:14px 16px;font-size:.88rem;max-width:420px}
+.sm-title{font-weight:700;margin-bottom:4px}
+.sm-actions{display:flex;justify-content:flex-end;gap:16px;margin-top:10px;font-weight:600;color:#8fb8ff}
+.sm-actions .hl{color:#16181c;background:var(--sign);padding:3px 10px;border-radius:3px}
+.check{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--ok)}
+.wiz-nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{border:1px solid var(--rule);background:transparent;border-radius:4px;padding:6px 11px;font:500 .8rem var(--f-body);cursor:pointer;color:var(--ink)}
+.tab[aria-selected="true"]{background:var(--sign);border-color:var(--sign);color:var(--sign-ink)}
+.copyline{display:flex;align-items:center;gap:8px;background:var(--paper);border:1px solid var(--rule);border-radius:var(--r);padding:6px 6px 6px 12px;min-width:0}
+.copyline code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font:.78rem var(--f-mono);scrollbar-width:thin}
+.copy-btn{flex:none;border:0;border-radius:4px;padding:8px 12px;background:var(--ink);color:var(--paper);font:700 .78rem var(--f-sign);cursor:pointer}
+
+/* ---------- phone tour */
+.sim{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:start;background:var(--card);border:1px solid var(--rule);border-radius:var(--r);padding:clamp(14px,2.4vw,24px)}
+@media (max-width:760px){.sim{grid-template-columns:1fr;justify-items:center}}
+.phone{width:min(290px,100%);aspect-ratio:9/18.5;border-radius:36px;background:#0d0f12;padding:10px;box-shadow:0 26px 50px -24px rgba(0,0,0,.55)}
+.phone-screen{height:100%;border-radius:28px;overflow:hidden;background:#f5f6f8;color:#14171d;display:flex;flex-direction:column;font-size:11px;line-height:1.35}
+.ps-status{display:flex;justify-content:space-between;padding:8px 14px 2px;font:600 10px var(--f-mono);color:#555}
+.ps-bar{padding:8px 14px 10px;font:700 14px var(--f-sign);border-bottom:1px solid #e3e5ea;background:#fff}
+.ps-body{flex:1;overflow:hidden;padding:10px;display:flex;flex-direction:column;gap:7px}
+.ps-card{background:#fff;border:1px solid #e2e4ea;border-radius:10px;padding:8px 9px}
+.ps-field{background:#fff;border:1px solid #cfd3dc;border-radius:8px;padding:5px 8px}
+.ps-field small{display:block;color:#6a6f7c;font-size:9px}
+.ps-muted{color:#6a6f7c;font-size:10px}
+.ps-row{display:flex;justify-content:space-between;align-items:center}
+.ps-btn{border:0;border-radius:8px;padding:9px 10px;font:700 11px var(--f-body);background:#16181c;color:#fff;cursor:pointer;width:100%}
+.ps-btn.alt{background:#eceef2;color:#16181c}
+.ps-btn.green{background:#12804a}
+.ps-btn.hot{background:#ffcc00;color:#16181c;animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,204,0,.7)}70%{box-shadow:0 0 0 10px rgba(255,204,0,0)}100%{box-shadow:0 0 0 0 rgba(255,204,0,0)}}
+.ps-pill{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:4px;background:#fff1c2;color:#6b4a00;font-size:9px;font-weight:700}
+.ps-pill.ok{background:#d6f2e3;color:#12643c}
+.ps-chip{display:inline-block;margin:2px 3px 2px 0;padding:4px 8px;border-radius:5px;border:1px solid #cfd3dc;font-size:9.5px}
+.ps-chip.on{background:#16181c;color:#fff;border-color:#16181c}
+.ps-nav{display:flex;justify-content:space-around;padding:8px 4px 10px;border-top:1px solid #e3e5ea;background:#fff;font-size:9.5px;color:#7b808c}
+.ps-nav .on{color:#0a7cff;font-weight:700}
+.bar{height:6px;border-radius:3px;background:#e4e6ec;overflow:hidden}
+.bar i{display:block;height:100%;background:#12804a}
+.sim-side{display:grid;gap:12px;align-content:start;min-width:0}
+.sim-step{font:600 .72rem var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--route)}
+.sim-side h3{font:800 clamp(1.4rem,2.8vw,2rem)/1.08 var(--f-sign)}
+.sim-text ul{padding-left:1.2em;margin:6px 0 0}
+.sim-dots{display:flex;flex-wrap:wrap;gap:4px}
+.sim-dots button{width:30px;height:30px;border-radius:4px;border:1px solid var(--rule);background:transparent;color:var(--ink);font:600 .75rem var(--f-mono);cursor:pointer}
+.sim-dots button[aria-current="true"]{background:var(--sign);border-color:var(--sign);color:var(--sign-ink)}
+
+/* ---------- features & privacy: a timetable-like grid */
+.feat,.privacy{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));border-top:1px solid var(--rule);border-left:1px solid var(--rule)}
+.feat .f,.privacy .f{padding:18px;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);display:grid;gap:6px;align-content:start;transition:background .15s}
+.feat .f:hover,.privacy .f:hover{background:var(--card)}
+.feat{counter-reset:f}
+.feat .f::before{counter-increment:f;content:counter(f,decimal-leading-zero);font:600 .72rem var(--f-mono);color:var(--ink-2)}
+.feat .f h3,.privacy .f h3{font:800 1.1rem/1.15 var(--f-sign)}
+.feat .f p,.privacy .f p{font-size:.9rem;color:var(--ink-2)}
+.ico{display:none}
+
+/* ---------- outputs */
+.outputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.doc{background:var(--card);border:1px solid var(--rule);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.doc-top{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;font:700 .95rem var(--f-sign);background:var(--board);color:#f3f1ea}
+.doc-top .mono{color:var(--sign)}
+.doc-body{padding:14px;display:grid;gap:10px;font-size:.9rem;min-width:0}
+.mini-table{border-collapse:collapse;font:.74rem var(--f-mono);width:100%;min-width:340px}
+.mini-table th,.mini-table td{border-bottom:1px solid var(--rule);padding:5px 6px;text-align:left}
+.tree{font:.76rem/1.5 var(--f-mono);white-space:pre;overflow-x:auto;background:var(--paper-2);border-radius:var(--r);padding:10px 12px}
+
+/* ---------- quiz */
+.quiz{display:grid;gap:4px}
+.q{display:grid;gap:8px;padding:14px 0;border-bottom:1px solid var(--rule)}
+.q b{font:700 1.02rem var(--f-sign)}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{border:1px solid var(--rule);background:var(--card);border-radius:4px;padding:9px 13px;font:500 .88rem var(--f-body);color:var(--ink);cursor:pointer;text-align:left}
+.opt:hover:not(:disabled){border-color:var(--ink)}
+.opt.right{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.wrong{background:var(--bad);border-color:var(--bad);color:#fff}
+.score{font:800 1.2rem var(--f-sign)}
+
+/* ---------- glossary & FAQ */
+.gloss{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}
+.card-flip{display:grid;gap:4px;text-align:left;border:1px solid var(--rule);background:var(--card);color:var(--ink);border-radius:var(--r);padding:14px;font:.86rem/1.45 var(--f-body);cursor:pointer;min-height:84px;align-content:start}
+.card-flip[aria-pressed="true"]{background:var(--sign);color:var(--sign-ink);border-color:var(--sign)}
+.term{font:800 1.02rem var(--f-sign)}
+.hint{font-size:.75rem;opacity:.6}
+.search{width:100%;padding:13px 14px;border-radius:var(--r);border:1.5px solid var(--ink);background:var(--card);color:var(--ink);font:500 .95rem var(--f-body)}
+#faqList{display:grid}
+#faqList details{border-bottom:1px solid var(--rule);padding:12px 2px}
+#faqList summary{cursor:pointer;font:700 1rem var(--f-sign);list-style:none;display:flex;justify-content:space-between;gap:12px}
+#faqList summary::-webkit-details-marker{display:none}
+#faqList summary::after{content:"+";font:700 1.2rem/1 var(--f-mono);color:var(--ink-2)}
+#faqList details[open] summary::after{content:"−"}
+#faqList details>*:not(summary){margin-top:8px;font-size:.92rem;color:var(--ink-2)}
+#faqList ul{padding-left:1.2em}
+
+/* ---------- share */
+.share{background:var(--board);color:#f3f1ea;border-radius:10px;padding:clamp(20px,4vw,36px);display:grid;gap:14px}
+.share h2{font:800 clamp(1.8rem,4.4vw,3rem)/1 var(--f-sign)}
+.share .eyebrow{color:var(--amber)}
+.share .copyline{background:#1c1f25;border-color:#2c3038}
+.share .copyline code{color:#eeece6}
+.share .copy-btn{background:var(--sign);color:var(--sign-ink)}
+
+/* ---------- footer, floating sign, sparks, toast */
+footer{padding-block:34px 110px;color:var(--ink-2);font-size:.8rem}
+.float{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:25;display:flex;align-items:stretch;border-radius:var(--r);overflow:hidden;box-shadow:0 12px 30px -10px rgba(0,0,0,.5);text-decoration:none;font:800 .9rem var(--f-sign)}
+.float span{display:grid;place-items:center;padding:0 12px;background:var(--sign-ink);color:var(--sign);font-size:1.1rem}
+.float b{padding:12px 16px;background:var(--sign);color:var(--sign-ink)}
+#sparks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:40;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:var(--r);font-weight:600}
+@media (prefers-reduced-motion:reduce){.ps-btn.hot,.c.flip{animation:none}}
+</style>
+</head>
+<body>
+
+
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand"><span class="logo" aria-hidden="true">₹</span> TA Reimburse</div>
+    <nav class="nav" aria-label="Sections">
+      <a href="#install"><b>A</b>Install</a><a href="#tour"><b>B</b>Tour</a><a href="#features"><b>C</b>Features</a><a href="#outputs"><b>D</b>Files</a><a href="#quiz"><b>E</b>Quiz</a><a href="#help"><b>F</b>Help</a>
+    </nav>
+    <span class="progress-pill" id="progressPill" aria-live="polite">Install: 0 of 7 steps</span>
+    <button class="mode" id="modeBtn" type="button" aria-label="Switch to dark mode" title="Light / dark"><span class="sun" aria-hidden="true">☀</span><span class="moon" aria-hidden="true">☾</span></button>
+    <a class="dl" href="https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.1.0.apk">↓ Download</a>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <div class="hero">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <p class="eyebrow">TA Reimburse · field manual · app v2.1.0</p>
+          <h1>Every trip,<br><em>claimed.</em></h1>
+          <p class="lede">Photograph your bills in Bengaluru, Dubai or London. The app reads them on your phone, writes the remarks the way your firm does, and hands you a signed Excel statement, one tidy PDF and a ZIP of renamed receipts.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#install">Install the app <span class="arr">→</span></a>
+            <a class="btn btn-ghost" href="#tour">Take the tour</a>
+          </div>
+        </div>
+        <div class="board" role="img" aria-label="Departure board showing example claims: Bengaluru to Delhi, 12 bills, claimed; Mumbai to Dubai, signed; and more.">
+          <div class="board-head"><span>CLAIMS · DEPARTURES</span><span class="clock" id="boardClock">--:--</span></div>
+          <div class="board-cols"><span>FROM</span><span>TO</span><span>CLAIM</span><span>STATUS</span></div>
+          <div id="boardRows"></div>
+        </div>
+      </div>
+      <div class="facts">
+        <span><b>Android 10+</b>phones, not on Play Store</span>
+        <span><b>0 bills</b>sent to any cloud AI</span>
+        <span><b>₹ + 20 currencies</b>with exchange rate</span>
+        <span><b>Signed</b>PDF and Excel</span>
+      </div>
+      <figure class="routes" aria-hidden="true"><canvas id="routeMap"></canvas><figcaption>BLR · DEL · BOM · MAA · CCU · HYD · DXB · SIN · LHR</figcaption></figure>
+    </div>
+  </div>
+
+  <!-- INSTALL -->
+  <section id="install">
+    <div class="wrap" style="display:grid;gap:18px">
+      <div class="ticket">
+        <div class="stub"><span class="gate">A</span><span class="what">Install the app</span></div>
+        <div class="ticket-body">
+          <h2>Install the app, step by step</h2>
+          <p>Tap each step, do it on your phone, then tick “I did this”. Your progress is saved in this browser.</p>
+
+          <div class="notice" role="note" aria-label="Important disclaimer">
+            <span class="stampmark">READ FIRST</span>
+            <h3>⚠ Before you install: important disclaimer</h3>
+            <ul>
+              <li><b>This app is not on the Google Play Store.</b> You install it from an APK file (an Android installer file). That is called “sideloading”.</li>
+              <li>Because it does not come from the Play Store, Android, <b>Google Play Protect</b> or a <b>security / antivirus app</b> on your phone may warn you or <b>block the installation</b>.</li>
+              <li>If a security app blocks it, allow this one installation (or pause that app’s protection for a minute), install TA Reimburse, and then <b>turn the protection back on</b>. Do this only for the official download link on this page.</li>
+              <li><b>We recommend letting Google Play Protect scan the app.</b> Android usually does this automatically while installing. If you are offered <b>“Scan app”</b>, tap it.</li>
+              <li>Only download the APK from the official link below. Never install a copy someone forwards you on chat. It could have been changed.</li>
+              <li>The app is provided “as is” as a personal productivity tool. Always check your claim figures and follow your organisation’s travel policy before submitting.</li>
+            </ul>
+          </div>
+
+          <div class="wizard">
+            <div class="steps" role="list" id="stepList"></div>
+            <div class="step-panel" id="stepPanel" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TOUR -->
+  <section id="tour">
+    <div class="wrap">
+      <div class="ticket">
+        <div class="stub"><span class="gate">B</span><span class="what">App tour</span></div>
+        <div class="ticket-body">
+          <h2>Take a tour: tap through the app</h2>
+          <p>This is a practice phone. Tap the glowing button on the screen (or use Next) to move through a real claim, from first launch to getting reimbursed.</p>
+          <div class="sim">
+            <div class="phone" aria-label="Practice phone">
+              <div class="phone-screen" id="phoneScreen"></div>
+            </div>
+            <div class="sim-side">
+              <span class="sim-step" id="simStep"></span>
+              <h3 id="simTitle"></h3>
+              <div class="sim-text" id="simText"></div>
+              <div class="wiz-nav">
+                <button class="btn btn-ghost" id="simPrev" type="button">← Back</button>
+                <button class="btn btn-primary" id="simNext" type="button">Next →</button>
+              </div>
+              <div class="sim-dots" id="simDots" aria-label="Tour steps"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="wrap" style="display:grid;gap:16px">
+      <div class="ticket">
+        <div class="stub"><span class="gate">C</span><span class="what">Every feature</span></div>
+        <div class="ticket-body">
+          <h2>Everything the app can do</h2>
+          <p>You don’t need all of these on day one. The first few are the everyday ones; the rest are there when a trip needs them.</p>
+          <div class="feat">
+            <div class="f"><span class="ico">📷</span><h3>Scan or upload bills</h3><p>Take photos, or pick many files at once: photos, PDFs, screenshots, Word/Excel files, even a ZIP of bills. You can also “Share” bills into the app from your gallery or email.</p></div>
+            <div class="f"><span class="ico">🔍</span><h3>Reads the bill for you</h3><p>Finds the date, amount, shop name and bill number. It reads each photo three ways and cross-checks. Anything it isn’t sure about says “Please verify”. No date printed? It uses the date the photo or PDF was made, and asks you to check.</p></div>
+            <div class="f"><span class="ico">🧠</span><h3>AI helper on your phone</h3><p>An open-source AI model (Qwen or Gemma) runs inside your phone, with no cloud, and reads each bill a second time: the grand total, the nature of the expense, the head and a short remark. It can’t invent an amount that isn’t printed on the bill, and it never overwrites what you typed.</p></div>
+            <div class="f"><span class="ico">🛡</span><h3>Trust check</h3><p>Looks inside every file’s hidden details. Bills made with AI image tools are <b>blocked</b>. Bills from photo editors or online “invoice generators”, edited PDFs and photos older than the bill must be <b>confirmed with a reason</b>.</p></div>
+            <div class="f"><span class="ico">♻</span><h3>No bill claimed twice</h3><p>Spots the same bill in this claim or any earlier one, even a re-taken photo of it, and asks you to explain before you can generate.</p></div>
+            <div class="f"><span class="ico">🤝</span><h3>Team projects &amp; chat</h3><p>Invite co-travellers by e-mail or mobile. Everyone adds their own bills from their own phone, sees the team’s spend, and can ask questions in the project chat (“Discuss this bill”).</p></div>
+            <div class="f"><span class="ico">✒</span><h3>Signed &amp; declared</h3><p>The PDF and Excel carry your digital signature and a declaration that a person prepared and confirmed the claim. Anyone can check that nothing was changed afterwards.</p></div>
+            <div class="f"><span class="ico">🗂</span><h3>Head filled in for you</h3><p>The accounting head (Local Conveyance, Boarding, Air Fare…) is filled in from the bill and explained. Tap another head to change it; the remark updates to match. You confirm every bill.</p></div>
+            <div class="f"><span class="ico"></span><h3>Make it yours</h3><p>Settings → Appearance: light, dark or follow the phone; five accent colours (or your wallpaper's); bigger or smaller text; and Reduce motion for instant screens.</p></div>
+            <div class="f"><span class="ico"></span><h3>Your number style</h3><p>Indian ₹1,23,456 or international ₹123,456, with or without paise, on screen, in the PDF and in Excel. Set a default currency and your home city.</p></div>
+            <div class="f"><span class="ico"></span><h3>Claims board</h3><p>Every claim shows its route code like BLR→HOS. Search by client, place or claim number and filter by Open, To review, Awaiting payment or Team.</p></div>
+            <div class="f"><span class="ico"></span><h3>Scan many, swipe through</h3><p>The yellow Scan button keeps the camera open bill after bill. When reviewing, swipe left or right to move between bills; “Found on the bill” shows where the amount and date came from.</p></div>
+            <div class="f"><span class="ico"></span><h3>Reminders &amp; weekly backup</h3><p>A nudge when a claim isn’t submitted 7 days after the trip or bills wait for review. Choose a folder and the app backs up every week, keeping the last 4.</p></div>
+            <div class="f"><span class="ico">✍</span><h3>Remarks written for you</h3><p>One mandatory Remarks box, pre-filled the way past TA annexures were written: “Rapido Bike from Halasuru to Bommasandra”, “Dinner - Hotel Mangalam ( Hosur )”, “Lunch - food bill not provided, hence attached payment receipt (PhonePe UPI)”. Used in the Excel annexure and on the PDF. Edit it anytime.</p></div>
+            <div class="f"><span class="ico">📎</span><h3>Supporting documents</h3><p>Add a payment screenshot or boarding pass to any bill. Two copies of the same bill? It spots the duplicate and offers to merge.</p></div>
+            <div class="f"><span class="ico">🚗</span><h3>Own vehicle trips</h3><p>No bill? Enter kilometres × rate per km + toll and the amount is worked out for you (default rate in Settings).</p></div>
+            <div class="f"><span class="ico">👥</span><h3>Whole team on one claim</h3><p>Add co-travellers. Each bill is shared equally by default; change the split if only some people used it.</p></div>
+            <div class="f"><span class="ico">💰</span><h3>Budget &amp; daily limit</h3><p>Enter the approved budget and an optional daily limit. A progress bar shows how much is used and warns when you get close.</p></div>
+            <div class="f"><span class="ico">🌍</span><h3>Foreign currency</h3><p>Trip abroad? Enter the bill in AED, USD, EUR… with the exchange rate. The statement shows it in ₹.</p></div>
+            <div class="f"><span class="ico">🏢</span><h3>Split billing</h3><p>When a client wants bills charged to different entities, the app splits them evenly (or by %) without breaking any invoice, and makes one statement per entity.</p></div>
+            <div class="f"><span class="ico">📦</span><h3>Archive &amp; tracking</h3><p>After you submit, the claim is archived with its files. Mark it Approved or Reimbursed and see its full history.</p></div>
+            <div class="f"><span class="ico">📈</span><h3>Insights</h3><p>See total claimed, reimbursed and pending, monthly trends, spend by head, unusually high bills and budget vs actual.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OUTPUTS -->
+  <section id="outputs">
+    <div class="wrap">
+      <div class="ticket">
+        <div class="stub"><span class="gate">D</span><span class="what">What you get</span></div>
+        <div class="ticket-body">
+          <h2>The files you get</h2>
+          <p>Tap <b>Generate TA statement</b>, then <b>Generate Excel, PDF &amp; receipts</b>. Seconds later you have these, ready to Download, Share or E-mail.</p>
+          <div class="outputs">
+            <div class="doc">
+              <div class="doc-top xl"><span>TA Statement.xlsx</span><span class="mono">Excel</span></div>
+              <div class="doc-body">
+                <p>Your firm’s TA format: a summary sheet with each accounting head and its total, plus a day-wise annexure of every bill and the declaration. Comes with a small <span class="mono">.xlsx.p7s</span> signature file; keep the two together.</p>
+                <div style="overflow-x:auto"><table class="mini-table" aria-label="Example annexure rows">
+                  <tr><th>Date</th><th>Head</th><th>Amount</th><th>Bill</th><th>Remarks</th></tr>
+                  <tr><td>20-07</td><td>Boarding</td><td>830</td><td>Y</td><td>Dinner - Hotel Mangalam</td></tr>
+                  <tr><td>21-07</td><td>Local Conv.</td><td>1,105</td><td>N</td><td>Own vehicle 134 km</td></tr>
+                </table></div>
+              </div>
+            </div>
+            <div class="doc">
+              <div class="doc-top pdf"><span>Invoices &amp; Supporting.pdf</span><span class="mono">PDF</span></div>
+              <div class="doc-body">
+                <p>One clean PDF: a cover page with the claim summary and an index, then every bill and supporting page.</p>
+                <p>Each page has a header with the number, date, head, amount and your <b>Remarks</b>, so the reader knows what the bill is for.</p>
+                <p>The last page is the <b>Declaration &amp; authenticity</b>: who prepared it, that every bill was confirmed by a person, and the document ID. The PDF is <b>digitally signed</b>: Adobe Reader shows the signature in its Signature panel.</p>
+              </div>
+            </div>
+            <div class="doc">
+              <div class="doc-top zip"><span>Receipts.zip</span><span class="mono">ZIP</span></div>
+              <div class="doc-body">
+                <p>Every original file, renamed by date and amount and sorted into folders by accounting head.</p>
+                <div class="tree" aria-label="Example folder structure">Receipts.zip
+├─ Boarding Expenses (Stay &amp; Food)/
+│   └─ 20th Jul 2026_830.jpg
+├─ Local Conveyance/
+│   └─ 21st Jul 2026_554.pdf
+├─ TA Statement.xlsx
+└─ TA Statement.xlsx.p7s</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz">
+    <div class="wrap">
+      <div class="ticket">
+        <div class="stub"><span class="gate">E</span><span class="what">Quick quiz</span></div>
+        <div class="ticket-body">
+          <h2>Check yourself: 8 quick questions</h2>
+          <p>Tap an answer. You’ll see straight away if it’s right, and why.</p>
+          <div class="quiz" id="quizBox"></div>
+          <div class="score" id="quizScore" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GLOSSARY + HELP -->
+  <section id="help">
+    <div class="wrap" style="display:grid;gap:18px">
+      <div class="ticket">
+        <div class="stub"><span class="gate">F</span><span class="what">Words &amp; help</span></div>
+        <div class="ticket-body">
+          <h2>Words you’ll see</h2>
+          <p>Tap a card to see what it means.</p>
+          <div class="gloss" id="gloss"></div>
+
+          <h2 style="margin-top:10px">Questions &amp; fixes</h2>
+          <label for="faqSearch" class="eyebrow">Search the answers</label>
+          <input id="faqSearch" class="search" type="search" placeholder="Try “blocked”, “email”, “backup”, “wrong amount”…">
+          <div id="faqList"></div>
+          <p id="faqEmpty" class="why" hidden>No answer matches that. Try a shorter word.</p>
+
+          <h2 style="margin-top:10px">Where your data goes</h2>
+          <div class="privacy">
+            <div class="f"><span class="ico">📵</span><h3>Bills read on the phone</h3><p>Text recognition and the AI helper both run inside your phone. No AI service or cloud ever sees your bills. Internet is used only to download the AI model once, and for team projects you choose to share.</p></div>
+            <div class="f"><span class="ico">🔒</span><h3>Private storage</h3><p>Bills and claims are kept in the app’s private storage. Other apps can’t read them.</p></div>
+            <div class="f"><span class="ico">📤</span><h3>You decide what leaves</h3><p>Claims you don’t share leave the phone only when you tap Download, Share, E-mail or Back up. Shared team projects go only to your firm’s own server, over a secure connection.</p></div>
+            <div class="f"><span class="ico">💾</span><h3>Back up yourself</h3><p>Settings → Back up all data saves everything to one ZIP. Keep it somewhere private; it contains client data.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SHARE -->
+  <section id="share">
+    <div class="wrap">
+      <div class="share">
+        <p class="eyebrow" style="color:inherit;opacity:.7">Spread the word</p>
+        <h2>Share this guide</h2>
+        <p>Send this guide to your team, or post it. Everyone can follow the same install steps.</p>
+        <div class="copyline"><code id="guideUrl">This page’s link</code><button class="copy-btn" type="button" data-copy-from="guideUrl">Copy link</button></div>
+        <p>Official app download (open on an Android phone):</p>
+        <div class="copyline"><code id="apkUrl2">https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.1.0.apk</code><button class="copy-btn" type="button" data-copy-from="apkUrl2">Copy</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">TA Reimburse is an independent productivity app, not affiliated with Google or any firm. It is not distributed through the Google Play Store. Always review your claim before submitting it. Guide for app version 2.1.0.</div>
+</footer>
+<a class="float" href="https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.1.0.apk"><span aria-hidden="true">↓</span><b>Get v2.1.0</b></a>
+<canvas id="sparks" aria-hidden="true"></canvas>
+<script>
+/* Light / dark: follows the phone until the reader picks one; the choice is remembered on this device. */
+(function(){
+  const root = document.documentElement, btn = document.getElementById("modeBtn");
+  const sys = matchMedia("(prefers-color-scheme: dark)");
+  let saved = null; try { saved = localStorage.getItem("ta-guide-theme"); } catch (e) {}
+  if (saved === "dark" || saved === "light") root.setAttribute("data-theme", saved);
+  const isDark = () => root.getAttribute("data-theme") ? root.getAttribute("data-theme") === "dark" : sys.matches;
+  const paint = () => { root.classList.toggle("is-dark", isDark()); btn.setAttribute("aria-label", isDark() ? "Switch to light mode" : "Switch to dark mode"); btn.setAttribute("aria-pressed", String(isDark())); };
+  btn.addEventListener("click", () => {
+    const next = isDark() ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("ta-guide-theme", next); } catch (e) {}
+    paint();
+  });
+  sys.addEventListener && sys.addEventListener("change", paint);
+  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  paint();
+})();
+</script>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(function(){
+  const APK = "https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.1.0.apk";
+  const store = {
+    get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+    set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+  };
+  const $ = (s, el=document) => el.querySelector(s);
+  const toast = (msg) => { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, 2200); };
+
+  async function copyText(text, el){
+    try{ await navigator.clipboard.writeText(text); toast("Copied"); }
+    catch(e){ const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Selected — press Copy"); }
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-copy-from]");
+    if (b){ const el = document.getElementById(b.dataset.copyFrom); copyText(el.textContent.trim(), el); }
+  });
+  try{ const u = location.href.split("#")[0]; if (/^https?:/.test(u)) $("#guideUrl").textContent = u; }catch(e){}
+
+  /* ---------------- install wizard ---------------- */
+  const steps = [
+    { t:"Check your phone", body:`
+        <p>You need an <b>Android phone with Android 10 or newer</b> and about <b>200 MB</b> of free space. If you want the on-device AI helper, keep another <b>0.6 to 1.7 GB</b> free for its one-time download (the app tells you which size suits your phone).</p>
+        <div class="tip">How to check: open <b>Settings → About phone → Android version</b>. If it says 10, 11, 12, 13, 14, 15 or 16, you’re good.</div>
+        <p class="why">iPhones can’t install this app. It is Android only.</p>` },
+    { t:"Download the app", body:`
+        <p>On your Android phone, open the official link below in <b>Chrome</b>. The file is called <span class="mono">TA-Reimburse-v2.1.0.apk</span> (about 60 MB).</p>
+        <div class="copyline"><code id="apkUrl">${APK}</code><button class="copy-btn" type="button" data-copy-from="apkUrl">Copy link</button></div>
+        <p>Chrome may show a warning like this. It appears for every app that isn’t from the Play Store:</p>
+        <div class="screen-msg"><div class="sm-title">File might be harmful</div>Do you want to keep TA-Reimburse-v2.1.0.apk anyway?<div class="sm-actions"><span>Cancel</span><span class="hl">Download anyway</span></div></div>
+        <p>Tap <b>Download anyway</b>.</p>` },
+    { t:"Open the downloaded file", body:`
+        <p>When the download finishes, tap <b>Open</b> in Chrome’s message, or open the <b>Files</b> app → <b>Downloads</b> → tap <span class="mono">TA-Reimburse-v2.1.0.apk</span>.</p>
+        <div class="tip">Can’t find it? Pull down the notification shade. The finished download is usually there too.</div>` },
+    { t:"Allow this install", body:`
+        <p>Android protects you from apps outside the Play Store, so the first time you’ll see:</p>
+        <div class="screen-msg"><div class="sm-title">For your security, your phone currently isn't allowed to install unknown apps from this source.</div><div class="sm-actions"><span>Cancel</span><span class="hl">Settings</span></div></div>
+        <p>Tap <b>Settings</b>, switch on <b>Allow from this source</b> (for Chrome or Files), then press <b>Back</b>.</p>
+        <div class="tabs" role="tablist" aria-label="Phone brand">
+          <button class="tab" role="tab" aria-selected="true" data-brand="any">Most phones</button>
+          <button class="tab" role="tab" aria-selected="false" data-brand="samsung">Samsung</button>
+          <button class="tab" role="tab" aria-selected="false" data-brand="xiaomi">Xiaomi / Redmi / POCO</button>
+          <button class="tab" role="tab" aria-selected="false" data-brand="oppo">Oppo / Realme / Vivo / OnePlus</button>
+        </div>
+        <div class="tip" id="brandTip"></div>` },
+    { t:"Let Play Protect scan it", body:`
+        <p><b>Recommended.</b> Google Play Protect checks apps for harmful behaviour. It usually scans automatically during installation. If you see a box like this, choose to scan:</p>
+        <div class="screen-msg"><div class="sm-title">Unsafe app blocked / Send app for scanning?</div>Play Protect doesn't recognise this app's developer.<div class="sm-actions"><span>Don't install</span><span class="hl">Scan app</span></div></div>
+        <p>After a clean scan, tap <b>Install</b>. If Play Protect says “Blocked”, tap <b>More details → Install anyway</b>. This is normal for apps not published on the Play Store.</p>
+        <div class="warnbox"><b>Security app blocking it?</b> Some phones have a built-in or third-party security/antivirus app that stops installs from outside the Play Store. Allow this single install, or pause that app’s protection briefly, then switch it back on right after installing. Only do this for the official link on this page.</div>` },
+    { t:"Install and open", body:`
+        <div class="screen-msg"><div class="sm-title">TA Reimburse</div>Do you want to install this app?<div class="sm-actions"><span>Cancel</span><span class="hl">Install</span></div></div>
+        <p>Tap <b>Install</b>, wait a few seconds, then tap <b>Open</b>. You’ll find the app later on your home screen or app drawer as <b>TA Reimburse</b> (a white receipt with a green ₹ badge).</p>
+        <div class="tip">Good habit: go back to Settings and switch <b>Allow from this source</b> off again for Chrome/Files. The app stays installed.</div>` },
+    { t:"Set up your profile", body:`
+        <p>The first screen says <b>Welcome</b>. Fill in:</p>
+        <ul><li><b>Full name</b> and <b>Employee code</b> (required)</li><li>Designation, department, base location, organisation name (optional, printed on statements)</li><li><b>Send claims to</b>: your approver or accounts e-mail, so the E-mail button fills it in</li></ul>
+        <p>Tap <b>Get started</b>. You’re in! Optional next steps in <b>Settings</b>: <b>On-device AI → Download</b> (on Wi-Fi) and <b>Team sharing</b> if your team uses it. Then head to the <a href="#tour">app tour</a>.</p>
+        <div class="tip"><b>Updating from 1.x?</b> Install the 2.0 APK the same way. It installs over the old one and keeps all your claims (your two old remarks fields are merged into one automatically). Don’t uninstall first (that deletes your data) unless you have a backup.</div>` }
+  ];
+  const brandTips = {
+    any:"Settings → Apps → Special app access → Install unknown apps → Chrome (or Files) → Allow from this source.",
+    samsung:"Settings → Apps → ⋮ (top right) → Special access → Install unknown apps → Chrome / My Files → Allow. If “Auto Blocker” is on (Settings → Security and privacy → Auto Blocker), switch it off for the install, then switch it back on.",
+    xiaomi:"Settings → Apps → Manage apps → ⋮ → Special permissions → Install unknown apps → Chrome / File Manager → Allow. The built-in Security app may scan it. Let it scan, then tap “Continue installation”.",
+    oppo:"Settings → Apps (or Privacy) → Special app access → Install unknown apps → Chrome / Files → Allow. Some models ask for your lock-screen PIN or show a 10-second wait before “Install” becomes active. That’s normal."
+  };
+  let done = store.get("ta-guide-steps", []);
+  let cur = Math.min(store.get("ta-guide-cur", 0), steps.length - 1);
+  function renderSteps(){
+    const list = $("#stepList"); list.innerHTML = "";
+    steps.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "step-btn" + (done.includes(i) ? " done" : ""); b.setAttribute("role", "listitem");
+      if (i === cur) b.setAttribute("aria-current", "step");
+      b.innerHTML = `<span class="dot">${done.includes(i) ? "✓" : i + 1}</span><span>${s.t}</span>`;
+      b.onclick = () => { cur = i; store.set("ta-guide-cur", cur); renderSteps(); renderPanel(); };
+      list.appendChild(b);
+    });
+    $("#progressPill").textContent = done.length === steps.length ? "Installed! 🎉 All 7 steps done" : `Install: ${done.length} of ${steps.length} steps`;
+  }
+  function renderPanel(){
+    const s = steps[cur], p = $("#stepPanel");
+    p.innerHTML = `<p class="eyebrow">Step ${cur + 1} of ${steps.length}</p><h3>${s.t}</h3>${s.body}
+      <label class="check" for="doneBox"><input type="checkbox" id="doneBox" ${done.includes(cur) ? "checked" : ""}> I did this</label>
+      <div class="wiz-nav"><button class="btn btn-ghost" type="button" id="wPrev" ${cur === 0 ? "disabled" : ""}>← Previous</button><button class="btn btn-primary" type="button" id="wNext">${cur === steps.length - 1 ? "Finish" : "Next step →"}</button></div>`;
+    $("#doneBox").onchange = (e) => { done = e.target.checked ? [...new Set([...done, cur])] : done.filter(x => x !== cur); store.set("ta-guide-steps", done); renderSteps(); };
+    $("#wPrev").onclick = () => { if (cur > 0){ cur--; store.set("ta-guide-cur", cur); renderSteps(); renderPanel(); } };
+    $("#wNext").onclick = () => {
+      if (!done.includes(cur)){ done.push(cur); store.set("ta-guide-steps", done); }
+      if (cur < steps.length - 1){ cur++; store.set("ta-guide-cur", cur); } else { toast("All set! Try the app tour next."); location.hash = "tour"; }
+      renderSteps(); renderPanel();
+    };
+    const tabs = p.querySelectorAll("[data-brand]");
+    if (tabs.length){
+      const show = (k) => { tabs.forEach(t => t.setAttribute("aria-selected", t.dataset.brand === k)); $("#brandTip").textContent = brandTips[k]; };
+      tabs.forEach(t => t.onclick = () => show(t.dataset.brand)); show("any");
+    }
+  }
+  renderSteps(); renderPanel();
+
+  /* ---------------- phone simulator ---------------- */
+  const nav = (on) => `<div class="ps-nav">${["Claims","Insights","Archive","Settings"].map(n => `<span class="${n === on ? "on" : ""}">${n}</span>`).join("")}</div>`;
+  const status = `<div class="ps-status"><span>9:41</span><span>●●● 100%</span></div>`;
+  const sim = [
+    { title:"1. Welcome: set up your profile", text:`<p>The very first time, the app asks who you are. Your name and employee code go on every statement.</p><ul><li>The approver e-mail is used by the E-mail button later.</li><li>You can change all of this anytime in Settings → Profile.</li></ul>`,
+      screen:() => `${status}<div class="ps-bar">Welcome</div><div class="ps-body">
+        <div class="ps-muted">These details appear on every TA statement.</div>
+        <div class="ps-field"><small>Full name *</small>Ravi Kumar</div>
+        <div class="ps-field"><small>Employee code *</small>E1023</div>
+        <div class="ps-field"><small>Designation</small>Senior Associate</div>
+        <div class="ps-field"><small>Send claims to (approver e-mail)</small>accounts@yourfirm.com</div>
+        <button class="ps-btn hot" data-next>Get started</button></div>` },
+    { title:"2. Start a new TA claim", text:`<p>One claim = one project assignment or trip. Tap <b>New TA claim</b>.</p>`,
+      screen:() => `${status}<div class="ps-bar">Hi Ravi</div><div class="ps-body">
+        <div class="ps-card"><b>How it works</b><div class="ps-muted">1 Create a claim · 2 Add bills · 3 Review · 4 Generate &amp; submit</div></div>
+        <div style="flex:1"></div><button class="ps-btn green hot" data-next style="margin-top:220px">+ New TA claim</button></div>${nav("Claims")}` },
+    { title:"3. Fill in the claim details", text:`<p>Enter the project name, client, project code and the <b>client location visited</b>. The travel dates are picked from a calendar.</p><ul><li><b>Optional:</b> advance received, approved budget, daily spend limit.</li><li>Add co-travellers here so the claim covers the whole team.</li><li>For trips abroad, pick a default currency.</li></ul>`,
+      screen:() => `${status}<div class="ps-bar">← New TA claim</div><div class="ps-body">
+        <div class="ps-field"><small>Project / assignment name *</small>Internal Audit Q2</div>
+        <div class="ps-field"><small>Client name *</small>Sample Industries Ltd</div>
+        <div class="ps-field"><small>Client location visited *</small>Hosur</div>
+        <div class="ps-row" style="gap:6px"><div class="ps-field" style="flex:1"><small>From *</small>20 Jul 2026</div><div class="ps-field" style="flex:1"><small>To *</small>29 Jul 2026</div></div>
+        <div class="ps-field"><small>Approved budget (optional)</small>₹ 25,000</div>
+        <div class="ps-field"><small>Daily spend limit (optional)</small>₹ 2,500</div>
+        <button class="ps-btn hot" data-next>Create claim</button></div>` },
+    { title:"4. Add your bills", text:`<p>Two big buttons:</p><ul><li><b>Scan bill</b> opens the camera. After each photo you can add a supporting photo or scan the next bill.</li><li><b>Upload files</b> → <b>Photos &amp; screenshots</b> shows tick boxes, so you can pick many at once. <b>Files, PDFs or ZIP</b> opens the file picker: long-press the first file, then tap the others.</li></ul><p>The app reads every bill on your phone, with no internet. The budget card shows how much you’ve used.</p>`,
+      screen:() => `${status}<div class="ps-bar">← Internal Audit Q2</div><div class="ps-body">
+        <div class="ps-card"><div class="ps-row"><b>Budget</b><span class="ps-muted">₹8,240 of ₹25,000</span></div><div class="bar" style="margin-top:6px"><i style="width:33%"></i></div><div class="ps-muted" style="margin-top:4px">33% used · ₹16,760 left</div></div>
+        <div class="ps-row" style="gap:6px"><button class="ps-btn alt hot" data-next>📷 Scan bill</button><button class="ps-btn alt">⬆ Upload files</button></div>
+        <div class="ps-card"><div class="ps-row"><b>Hotel Mangalam</b><b>₹830.00</b></div><div class="ps-muted">20 Jul 2026 · Choose accounting head</div><span class="ps-pill">Review</span></div>
+        <div class="ps-card"><div class="ps-row"><b>Uber</b><b>₹554.46</b></div><div class="ps-muted">20 Jul 2026 · Local Conveyance</div><span class="ps-pill ok">Reviewed</span></div></div>` },
+    { title:"5. Review each bill", text:`<p>Open a bill marked <b>Review</b>. Check the date and amount against the photo (fields it’s unsure about say “Please verify”).</p><ul><li>If the AI helper is on, a line says what it checked, e.g. “OCR and AI read different figures, please verify”.</li><li>The <b>accounting head</b> is already filled in. Tap another one if it’s wrong.</li><li>The <b>Remarks</b> box is pre-filled in your firm’s style (e.g. “Dinner - Hotel Mangalam ( Hosur )”). Edit if needed. Vendor and bill no. are under <b>More details</b>.</li><li>With co-travellers, tick who shared the bill.</li></ul><p>Tap <b>Confirm</b>. It jumps to the next bill to review.</p>`,
+      screen:() => `${status}<div class="ps-bar">← Review bill</div><div class="ps-body">
+        <div class="ps-card" style="height:60px;display:grid;place-items:center" aria-hidden="true">🧾 photo</div>
+        <div class="ps-row" style="gap:6px"><div class="ps-field" style="flex:1"><small>Bill date *</small>20 Jul 2026</div><div class="ps-field" style="flex:1"><small>Amount *</small>₹ 830</div></div>
+        <div class="ps-muted">AI: Checked by on-device AI.</div>
+        <div class="ps-card" style="background:#e4ecfb"><b style="font-size:11px">Nature of expense: Food / restaurant bill</b><div class="ps-muted">Choose Boarding (Stay &amp; Food) or Expenses during travel as per your policy.</div></div>
+        <div><span class="ps-chip on">Boarding (Stay &amp; Food) · suggested</span><span class="ps-chip">Expenses during travel</span></div>
+        <div class="ps-field"><small>Mode of travel – mandatory</small>Food</div>
+        <div class="ps-field"><small>Remarks *</small>Dinner - Hotel Mangalam (Hosur)</div>
+        <button class="ps-btn hot" data-next>Confirm</button></div>` },
+    { title:"6. When a bill is flagged", text:`<p>The <b>Trust check</b> reads each file’s hidden details. Two kinds of flag:</p><ul><li><b>Red, blocked:</b> the file was made by an AI image tool. Delete it and upload the real bill.</li><li><b>Check:</b> e.g. the same bill is already in an earlier claim, or the file was saved by a photo editor. If the bill is genuine, write why and tap <b>Keep bill</b>. Your reason is listed on the declaration page.</li></ul>`,
+      screen:() => `${status}<div class="ps-bar">← Review bill</div><div class="ps-body">
+        <div class="ps-card" style="background:#fbe4e4"><b style="font-size:11px">Please check this bill:</b><div class="ps-muted">• Exact same file is already in claim “Pune audit”.</div></div>
+        <div class="ps-field"><small>Why is this bill genuine? *</small>2nd night on the same hotel invoice</div>
+        <div class="ps-row" style="gap:6px"><button class="ps-btn alt">Discuss with team</button><button class="ps-btn hot" data-next>Keep bill</button></div></div>` },
+    { title:"7. Work as a team", text:`<p>On the claim, tap the <b>Team</b> icon → <b>Share with team</b> → <b>Invite</b> each co-traveller by e-mail or mobile. The app opens WhatsApp or e-mail with the invitation.</p><ul><li>They install the app, sign in with that e-mail or mobile (a 6-digit code, no password) and the project appears.</li><li>Everyone adds their own bills and sees the team’s spend.</li><li>The <b>chat</b> icon opens the project chat. Only you, the owner, generate and submit the statement.</li></ul>`,
+      screen:() => `${status}<div class="ps-bar">← Team chat · Internal Audit Q2</div><div class="ps-body">
+        <div class="ps-card"><b style="font-size:11px">Anita</b><div class="ps-muted">Re: Hotel Mangalam · ₹830</div><div>Is this with GST?</div></div>
+        <div class="ps-card" style="background:#e4ecfb;margin-left:30px"><div>Yes, GST invoice attached.</div></div>
+        <div class="ps-field"><small>Message the team</small>Thanks!</div>
+        <button class="ps-btn hot" data-next>Send</button></div>` },
+    { title:"8. Generate the statement", text:`<p>When every bill is reviewed, tap <b>Generate TA statement</b>.</p><ul><li><b>Red items</b> must be fixed first (e.g. missing amount, an unexplained flagged bill).</li><li><b>Amber items</b> are just reminders (e.g. over the daily limit, no bill attached).</li></ul><p>Then tap <b>Generate Excel, PDF &amp; receipts</b>.</p>`,
+      screen:() => `${status}<div class="ps-bar">← TA statement</div><div class="ps-body">
+        <div class="ps-card"><div class="ps-row"><span>Bills <b>12</b></span><span>Total <b>₹8,240</b></span></div></div>
+        <div class="ps-card"><b style="font-size:11px">Please double-check</b><div class="ps-muted">⚠ 24 Jul 2026 spend ₹2,890 is above the daily limit of ₹2,500.</div><div class="ps-muted">⚠ #7 Own vehicle: no bill attached (Sup Bills = N).</div></div>
+        <div class="ps-muted">✔ All bills reviewed — ready to generate.</div>
+        <button class="ps-btn hot" data-next>Generate Excel, PDF &amp; receipts</button></div>` },
+    { title:"9. Download, share or e-mail", text:`<p>Your files are ready, digitally signed. Tap any one to open it. To check a signature later: <b>Settings → Verify a document</b>.</p><ul><li><b>Download</b> saves them to <span class="mono">Downloads/TA Reimbursement</span>.</li><li><b>E-mail</b> opens Gmail (or your mail app) with the approver, subject, summary and all files attached. You just press Send. (Shown only if a mail app is installed.)</li><li><b>Share</b> sends them to WhatsApp, Drive, Teams…</li></ul>`,
+      screen:() => `${status}<div class="ps-bar">← TA statement</div><div class="ps-body">
+        <div class="ps-card"><b style="font-size:12px">Generated outputs</b>
+          <div class="ps-muted" style="margin-top:6px">🟩 TA statement (Excel)</div><div class="ps-muted">🟧 All invoices &amp; supporting (PDF)</div><div class="ps-muted">🟦 Renamed receipts (ZIP)</div></div>
+        <div class="ps-row" style="gap:6px"><button class="ps-btn alt">⬇ Download</button><button class="ps-btn alt hot" data-next>✉ E-mail</button><button class="ps-btn alt">Share</button></div>
+        <button class="ps-btn green">Mark completed &amp; archive</button></div>` },
+    { title:"10. Archive and track payment", text:`<p>Tap <b>Mark completed &amp; archive</b>. The claim moves to the <b>Archive</b> tab with its files, locked from accidental edits.</p><ul><li>Mark it <b>Approved</b>, then <b>Reimbursed</b> with the amount received.</li><li>Need a change? <b>Reopen for editing</b>, fix it and generate again.</li><li>Every step is recorded in the claim’s history.</li></ul>`,
+      screen:() => `${status}<div class="ps-bar">Archive</div><div class="ps-body">
+        <div class="ps-card"><div class="ps-row"><b>Internal Audit Q2</b><span class="ps-pill" style="background:#e4ecfb;color:#1f3864">Submitted</span></div><div class="ps-muted">Sample Industries Ltd · ₹8,240</div></div>
+        <div class="ps-row" style="gap:6px"><button class="ps-btn alt">Mark approved</button><button class="ps-btn hot" data-next>Mark reimbursed</button></div>
+        <div class="ps-card"><b style="font-size:11px">History</b><div class="ps-muted">● Statement submitted and archived</div><div class="ps-muted">● Generated TA statement (₹8,240, 12 bills)</div><div class="ps-muted">● Added 12 bill(s)</div></div></div>${nav("Archive")}` },
+    { title:"11. See your insights", text:`<p>The <b>Insights</b> tab is your travel-spend dashboard:</p><ul><li>Total claimed, reimbursed and still pending</li><li>Budget vs actual for every claim</li><li>Monthly trend and spend by accounting head</li><li>Unusually high bills and most frequent vendors</li></ul><p>That’s the whole journey. 🎉</p>`,
+      screen:() => `${status}<div class="ps-bar">Insights</div><div class="ps-body">
+        <div class="ps-card"><div class="ps-row"><span class="ps-muted">Reimbursed</span><b>₹8,240</b></div><div class="ps-row"><span class="ps-muted">Pending</span><b>₹0</b></div></div>
+        <div class="ps-card"><b style="font-size:11px">Budget vs actual</b><div class="ps-row ps-muted" style="margin-top:4px"><span>Internal Audit Q2</span><span>₹8,240 / ₹25,000</span></div><div class="bar"><i style="width:33%"></i></div></div>
+        <div class="ps-card"><b style="font-size:11px">Spend by head</b><div class="ps-muted">Local Conveyance 54%</div><div class="bar"><i style="width:54%;background:#1f3864"></i></div><div class="ps-muted">Boarding 38%</div><div class="bar"><i style="width:38%;background:#1f3864"></i></div></div>
+        <button class="ps-btn alt hot" data-next>Start again</button></div>${nav("Insights")}` }
+  ];
+  let si = 0;
+  function renderSim(){
+    const s = sim[si];
+    $("#phoneScreen").innerHTML = s.screen();
+    $("#simStep").textContent = `Screen ${si + 1} of ${sim.length}`;
+    $("#simTitle").textContent = s.title;
+    $("#simText").innerHTML = s.text;
+    $("#simPrev").disabled = si === 0;
+    $("#simNext").textContent = si === sim.length - 1 ? "Start again ↺" : "Next →";
+    const dots = $("#simDots"); dots.innerHTML = "";
+    sim.forEach((_, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = i + 1; b.setAttribute("aria-label", `Screen ${i + 1}`); if (i === si) b.setAttribute("aria-current", "true"); b.onclick = () => { si = i; renderSim(); }; dots.appendChild(b); });
+    $("#phoneScreen").querySelectorAll("[data-next]").forEach(b => b.onclick = () => { si = (si + 1) % sim.length; renderSim(); });
+  }
+  $("#simPrev").onclick = () => { if (si > 0){ si--; renderSim(); } };
+  $("#simNext").onclick = () => { si = (si + 1) % sim.length; renderSim(); };
+  renderSim();
+
+  /* ---------------- quiz ---------------- */
+  const quiz = [
+    { q:"Where do you download TA Reimburse from?", o:["The Google Play Store","The official APK link in this guide","Any copy a friend forwards on chat"], a:1, why:"The app isn’t on the Play Store. Use only the official link, because forwarded copies could have been tampered with." },
+    { q:"Play Protect offers to scan the app while installing. What should you do?", o:["Tap “Scan app”, then install","Turn Play Protect off forever","Cancel and give up"], a:0, why:"Scanning is recommended. It checks the app for harmful behaviour before it’s installed." },
+    { q:"The app suggests “Boarding (Stay & Food)” for a dinner bill. Who decides the final head?", o:["The app, automatically","You do, by tapping a head and Confirm","Nobody; it stays blank"], a:1, why:"The app explains its suggestion, but you always choose and confirm the accounting head." },
+    { q:"A bill says “Please verify” next to the amount. What does it mean?", o:["The bill is fake","The app wasn’t fully sure it read the amount correctly","The amount is over budget"], a:1, why:"Check the amount against the photo and correct it if needed." },
+    { q:"A bill photo was made with an AI image tool. What does the app do?", o:["Accepts it if the amount looks right","Blocks it: delete it and upload the real bill","Signs it anyway"], a:1, why:"AI-generated files can’t be claimed. The Trust check blocks them." },
+    { q:"Where does the AI helper read your bills?", o:["On a cloud AI service","Inside your own phone","On your manager’s laptop"], a:1, why:"The open-source model runs on the phone. Your bills are not sent to any AI service." },
+    { q:"A team member added a bill. Who generates and submits the TA statement?", o:["Whoever added the most bills","The project owner","Every member separately"], a:1, why:"Members add and edit their own bills; the owner generates and submits the claim." },
+    { q:"You want to install a newer version of the app. What should you NOT do first?", o:["Download the new APK","Uninstall the old app (it deletes your claims)","Open the new APK and tap Install"], a:1, why:"Install the new APK over the old one; your data is kept. Uninstalling deletes it unless you have a backup." }
+  ];
+  let answered = {}, score = 0;
+  const qb = $("#quizBox");
+  quiz.forEach((it, qi) => {
+    const box = document.createElement("div"); box.className = "q";
+    box.innerHTML = `<b>${qi + 1}. ${it.q}</b><div class="opts">${it.o.map((o, oi) => `<button class="opt" type="button" data-q="${qi}" data-o="${oi}">${o}</button>`).join("")}</div><p class="why" hidden></p>`;
+    qb.appendChild(box);
+  });
+  qb.addEventListener("click", (e) => {
+    const b = e.target.closest(".opt"); if (!b) return;
+    const qi = +b.dataset.q, oi = +b.dataset.o; if (answered[qi] !== undefined) return;
+    answered[qi] = oi; const it = quiz[qi], box = b.closest(".q");
+    box.querySelectorAll(".opt").forEach((x, i) => { x.disabled = true; if (i === it.a) x.classList.add("right"); });
+    if (oi !== it.a) b.classList.add("wrong"); else score++;
+    const w = box.querySelector(".why"); w.hidden = false; w.textContent = (oi === it.a ? "✓ Correct. " : "Not quite. ") + it.why;
+    const n = Object.keys(answered).length;
+    $("#quizScore").textContent = n === quiz.length ? (score === quiz.length ? `Perfect score: ${score}/${quiz.length}! You’re ready. 🏆` : `You scored ${score}/${quiz.length}. Re-read the steps you missed and you’re set.`) : `Answered ${n} of ${quiz.length}`;
+  });
+
+  /* ---------------- glossary ---------------- */
+  const terms = [
+    ["TA","Travelling Allowance: money your organisation pays back for expenses on official travel."],
+    ["TA statement","The Excel claim form listing all your travel bills, grouped by accounting head."],
+    ["APK","An Android installer file. Apps not on the Play Store are installed from an APK."],
+    ["Sideloading","Installing an app from an APK file instead of the Play Store."],
+    ["Play Protect","Google’s built-in safety scanner on Android that checks apps for harmful behaviour."],
+    ["Accounting head","The expense category, e.g. Air Fare, Local Conveyance or Boarding (Stay & Food)."],
+    ["Advance","Money you received before the trip. It’s subtracted from your total claim."],
+    ["Supporting document","Extra proof for a bill, like a payment screenshot or boarding pass."],
+    ["Remarks","A short note saying what the bill was for, e.g. “Uber Bangalore to Hosur”. Mandatory."],
+    ["Mode of travel","How you travelled or what the bill was: Car - Taxi, Auto, Metro, Food, Laundry… Mandatory."],
+    ["Budget","The total amount approved for the project’s travel. The app tracks your spending against it."],
+    ["Daily limit","An optional cap on spending per day. Days above it are flagged."],
+    ["Billing split","Charging one trip’s bills to different client entities, e.g. two companies of one group."],
+    ["OCR","Optical Character Recognition: how the app reads text from a bill photo, right on your phone."],
+    ["On-device AI","An open-source AI model that runs inside your phone to double-check each bill. Nothing goes to the cloud."],
+    ["Trust check","The app’s look at a file’s hidden details (camera, editing app, AI markers) to spot fake or edited bills."],
+    ["Metadata","Hidden details stored in a file, like when a photo was taken and with which phone or app."],
+    ["Digital signature","A tamper seal on the PDF and Excel. If anyone changes the file, the signature shows it."],
+    ["Document ID","The claim number plus a short code, printed on the files, to identify this exact version."],
+    ["Team project","A claim shared with co-travellers so everyone adds their own bills from their own phone."],
+    ["Team server code","A one-line code starting with TA1: that sets up your firm’s team server in the app."]
+  ];
+  const g = $("#gloss");
+  terms.forEach(([t, d]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "card-flip"; b.setAttribute("aria-pressed", "false");
+    b.innerHTML = `<span class="term">${t}</span><span class="hint">Tap to reveal</span>`;
+    b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); b.innerHTML = on ? `<span class="term">${t}</span><span>${d}</span>` : `<span class="term">${t}</span><span class="hint">Tap to reveal</span>`; };
+    g.appendChild(b);
+  });
+
+  /* ---------------- FAQ ---------------- */
+  const faqs = [
+    ["The installation is blocked. What do I do?", `<ul><li>Make sure <b>Allow from this source</b> is on for Chrome / Files (install step 4).</li><li>If <b>Play Protect</b> blocks it: tap <b>More details → Install anyway</b> after the scan.</li><li>If a <b>security / antivirus app</b> blocks it: allow this install (or pause protection briefly), install, then turn protection back on.</li><li>Samsung “Auto Blocker”: switch it off for the install, then on again.</li></ul>`],
+    ["“App not installed” error", `<p>Usually not enough storage space (free up ~100 MB), a broken download (download it again), or an older copy signed differently. Make sure you use the official link.</p>`],
+    ["The app read the wrong amount or date", `<p>Just correct it on the review screen. Fields the app isn’t sure about say “Please verify”. Clear, flat, well-lit photos read best. Fill the frame with the bill and avoid shadows.</p>`],
+    ["The E-mail button is missing", `<p>It only appears when a mail app (like Gmail) is installed. Use <b>Share</b> or <b>Download</b> instead, or install Gmail and set your approver e-mail in Settings → Profile.</p>`],
+    ["E-mail opens but the attachments are large", `<p>Gmail limits attachments to about 25 MB. For bigger files it uploads them to Google Drive and sends a link. You can also Share the ZIP via Drive.</p>`],
+    ["How do I back up or move to a new phone?", `<p>Settings → <b>Back up all data</b> saves one ZIP (keep it private; it contains client data). On the new phone, install the app and use <b>Restore from backup</b>.</p>`],
+    ["Will updating the app delete my claims?", `<p>No. Install the new APK over the old one and everything stays. Only uninstalling deletes data, so back up first if you ever need to uninstall.</p>`],
+    ["Does the app send my data anywhere?", `<p>Bills are read on the phone; no AI service sees them. The internet is used only to download the AI model once (from Hugging Face) and, for team projects you share, to sync with your firm’s own server. Other claims leave the phone only when you tap Download, Share, E-mail or Back up.</p>`],
+    ["Which AI model should I download?", `<p>Settings → <b>On-device AI</b> recommends one for your phone’s memory: <b>Qwen 2.5 1.5B</b> (1.6 GB) for 6 GB+ phones, <b>Qwen 2.5 0.5B</b> (0.5 GB) for 4 GB phones. Phones with less memory use the text scanner only. Downloads run on Wi-Fi by default and resume if interrupted. Gemma 3n needs a free Hugging Face account token.</p>`],
+    ["How do I switch the app to dark mode or change its colour?", `<p>Open <b>Settings → Appearance</b>. Pick <b>Light</b>, <b>Dark</b> or <b>System</b> (follows your phone), tap an accent colour, and use the slider for text size. Turn on <b>Reduce motion</b> if you want screens to change instantly.</p>`],
+    ["How do I scan many bills in one go?", `<p>Tap the yellow <b>Scan</b> button on a claim and photograph the first bill. With <b>Batch scanning</b> on (Settings → Numbers &amp; defaults), the camera opens again for the next bill. When you’re done, press <b>Back</b> in the camera: all the photos are added together.</p>`],
+    ["Where is the automatic backup saved?", `<p>In the folder you pick under <b>Settings → Automatic backup</b> (phone storage or Google Drive). A new ZIP is saved every week and the last 4 are kept. Tap <b>Back up now</b> to make one immediately. The files contain client data, so choose a private folder.</p>`],
+    ["I picked several files but only one bill was added", `<p>Update to <b>2.0.3 or newer</b>. Then tap <b>Upload files → Photos &amp; screenshots</b> and tick all the bills. In <b>Files, PDFs or ZIP</b>, a single tap picks just one file: <b>long-press</b> the first file, then tap the others, then <b>Select</b>. Each file becomes its own bill. If you pick several files inside a bill, the app asks whether they are separate bills or documents for that bill.</p>`],
+    ["The bill says “AI helper couldn’t start” or “AI model could not be loaded”", `<p>Versions 2.0.0 and 2.0.1 had a bug that stopped the AI helper from starting. <b>Install 2.0.2 or newer</b> over your current app (your claims and the downloaded AI model are kept). Those bills are then read again automatically. The text-scan reading was kept in the meantime, so nothing was lost.</p>`],
+    ["My genuine bill was flagged", `<p>Flags are signals, not a verdict. If it says <b>Check</b>, write why the bill is genuine and tap <b>Keep bill</b>. Your reason is printed on the declaration. Only files carrying AI-generation markers are blocked. Upload the original bill (from the vendor’s e-mail or app) instead.</p>`],
+    ["The bill has no date printed", `<p>The app uses the date the photo was taken or the PDF was created, and shows “date taken from the file, please check”. Correct it if needed.</p>`],
+    ["How does my team join a project?", `<p>Your firm’s admin sets up the team server once (guide: <span class="mono">server/README.md</span> in the app’s download folder on GitHub). Then: claim → <b>Team</b> → <b>Share with team</b> → <b>Invite</b>. Your colleague installs the app, goes to Settings → <b>Team sharing</b>, pastes the <b>TA1:</b> code from the invitation and signs in with the invited e-mail or mobile number.</p>`],
+    ["Can a team member change my bills?", `<p>No. Members can change only the bills they added. The owner can correct any bill. The server enforces this.</p>`],
+    ["Adobe says “signer identity unknown”", `<p>Normal. The certificate is created by your own phone, not bought from a certificate authority. What matters is <b>“document has not been modified”</b>. You can also check it in Settings → <b>Verify a document</b>.</p>`],
+    ["A bill has no receipt (e.g. own car, auto rickshaw)", `<p>Use the ⋮ menu on the claim: <b>Own vehicle trip (km × rate)</b> or <b>Add expense without bill</b>. The statement marks it “Sup Bills = N”. Add clear remarks.</p>`],
+    ["The app showed an error", `<p>Open Settings: if an <b>Error report</b> card appears, tap <b>Share report</b> and send it to whoever supports the app. It contains only technical details, not your claims.</p>`],
+    ["Can I use it on an iPhone or computer?", `<p>No, the app is for Android phones (Android 10 or newer) only.</p>`]
+  ];
+  const fl = $("#faqList");
+  faqs.forEach(([q, a]) => { const d = document.createElement("details"); d.innerHTML = `<summary>${q}</summary>${a}`; d.dataset.text = (q + " " + a.replace(/<[^>]+>/g, " ")).toLowerCase(); fl.appendChild(d); });
+  $("#faqSearch").addEventListener("input", (e) => {
+    const t = e.target.value.trim().toLowerCase(); let shown = 0;
+    fl.querySelectorAll("details").forEach(d => { const m = !t || d.dataset.text.includes(t); d.hidden = !m; if (m) shown++; if (t && m) d.open = true; });
+    $("#faqEmpty").hidden = shown > 0;
+  });
+})();
+</script>
+
+<script>
+(function(){
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  /* ---------- split-flap departure board ---------- */
+  const sets = [
+    [["BLR","DEL","12 BILLS ₹18,240","CLAIMED","ok"],["BOM","DXB","9 BILLS INR+AED","SIGNED","ok"],["MAA","HYD","CAB HOTEL FOOD","READING","go"],["CCU","SIN","7 BILLS USD","REVIEW","go"]],
+    [["DEL","LHR","14 BILLS GBP","SIGNED","ok"],["HYD","BLR","RAPIDO X6","CLAIMED","ok"],["BLR","HOS","OWN CAR 134KM","REVIEW","go"],["DXB","BOM","HOTEL 3 NIGHTS","PAID","ok"]],
+    [["CCU","DEL","TEAM OF 3","SYNCED","ok"],["SIN","MAA","5 BILLS SGD","SIGNED","ok"],["BOM","PNQ","TOLL+CAB","READING","go"],["LHR","DEL","FLIGHT BILL","CLAIMED","ok"]]
+  ];
+  const CH = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789₹+ ";
+  const W = [3,3,16,7];
+  const rowsEl = document.getElementById("boardRows");
+  const rows = sets[0].map(() => {
+    const r = document.createElement("div"); r.className = "row";
+    const cells = W.map((w,i) => { const box = document.createElement("div"); box.className = "cells" + (i===3 ? " st" : ""); for (let k=0;k<w;k++){ const c=document.createElement("span"); c.className="c"; c.textContent=" "; box.appendChild(c);} r.appendChild(box); return box; });
+    rowsEl.appendChild(r); return {r, cells};
+  });
+  function show(set){
+    set.forEach((d, ri) => {
+      const row = rows[ri]; row.r.classList.remove("st-ok","st-go"); row.r.classList.add("st-" + d[4]);
+      d.slice(0,4).forEach((txt, ci) => {
+        const target = txt.toUpperCase().padEnd(W[ci]).slice(0, W[ci]);
+        [...row.cells[ci].children].forEach((c, k) => {
+          const want = target[k];
+          if (reduce){ c.textContent = want; return; }
+          let n = 3 + ((k + ri*2) % 7);
+          const tick = () => {
+            c.classList.remove("flip"); void c.offsetWidth; c.classList.add("flip");
+            c.textContent = n <= 0 ? want : CH[Math.floor(Math.random()*CH.length)];
+            if (n-- > 0) setTimeout(tick, 55);
+          };
+          setTimeout(tick, ri*120 + k*18);
+        });
+      });
+    });
+  }
+  let si = 0; show(sets[0]);
+  if (!reduce) setInterval(() => { if (!document.hidden){ si = (si+1) % sets.length; show(sets[si]); } }, 6500);
+  const clock = document.getElementById("boardClock");
+  const tickClock = () => { const d = new Date(); clock.textContent = "IST " + d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Kolkata"}); };
+  tickClock(); setInterval(tickClock, 15000);
+
+  /* ---------- route map with spark trails ---------- */
+  const cv = document.getElementById("routeMap"), cx = cv.getContext("2d");
+  const cities = {BLR:[12.97,77.59],DEL:[28.61,77.21],BOM:[19.08,72.88],CCU:[22.57,88.36],MAA:[13.08,80.27],HYD:[17.39,78.49],DXB:[25.2,55.27],SIN:[1.35,103.82],LHR:[51.47,-0.45]};
+  const pairs = [["BLR","DEL"],["DEL","LHR"],["BOM","DXB"],["MAA","SIN"],["CCU","DEL"],["HYD","BLR"],["DXB","LHR"],["BLR","BOM"],["DEL","CCU"],["BOM","SIN"]];
+  let Wd=0, Ht=0, dpr=1;
+  const proj = ([lat,lon]) => { const x = (lon + 8) / (112) , y = 1 - (lat + 4) / 60; return [24 + x*(Wd-48), 18 + y*(Ht-40)]; };
+  function size(){ const r = cv.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio||1); Wd = r.width; Ht = r.height; cv.width = Wd*dpr; cv.height = Ht*dpr; cx.setTransform(dpr,0,0,dpr,0,0); }
+  const flights = pairs.map((p,i) => ({p, t: reduce ? 1 : -i*0.35, speed: 0.0035 + (i%3)*0.0012}));
+  const bursts = [];
+  function arc(a,b){ const [x1,y1]=proj(cities[a]), [x2,y2]=proj(cities[b]); const mx=(x1+x2)/2, my=Math.max(10, (y1+y2)/2 - Math.hypot(x2-x1,y2-y1)*0.32); return [x1,y1,mx,my,x2,y2]; }
+  const at = (q,t) => { const [x1,y1,mx,my,x2,y2]=q, u=1-t; return [u*u*x1+2*u*t*mx+t*t*x2, u*u*y1+2*u*t*my+t*t*y2]; };
+  function draw(){
+    const ink = css("--ink"), rule = css("--rule"), sign = css("--sign"), route = css("--route");
+    cx.clearRect(0,0,Wd,Ht);
+    cx.fillStyle = rule; for (let x=12;x<Wd;x+=14) for (let y=10;y<Ht;y+=14) cx.fillRect(x,y,1.2,1.2);
+    flights.forEach(f => {
+      const q = arc(f.p[0], f.p[1]), t = Math.max(0, Math.min(1, f.t));
+      cx.strokeStyle = rule; cx.lineWidth = 1; cx.setLineDash([3,4]); cx.beginPath(); cx.moveTo(q[0],q[1]); cx.quadraticCurveTo(q[2],q[3],q[4],q[5]); cx.stroke(); cx.setLineDash([]);
+      if (t > 0){
+        cx.strokeStyle = route; cx.lineWidth = 1.6; cx.beginPath();
+        for (let s=0; s<=24; s++){ const [x,y] = at(q, t*s/24); s ? cx.lineTo(x,y) : cx.moveTo(x,y); } cx.stroke();
+        if (t < 1){ const [hx,hy] = at(q,t); cx.fillStyle = sign; cx.shadowColor = sign; cx.shadowBlur = 12; cx.beginPath(); cx.arc(hx,hy,3.2,0,7); cx.fill(); cx.shadowBlur = 0; }
+      }
+      if (!reduce){ f.t += f.speed; if (f.t >= 1 && !f.done){ f.done = true; const [x,y]=proj(cities[f.p[1]]); for (let k=0;k<10;k++) bursts.push({x,y,vx:Math.cos(k/10*6.28)*(1+Math.random()*1.6),vy:Math.sin(k/10*6.28)*(1+Math.random()*1.6),life:1}); }
+        if (f.t > 1.6){ f.t = -Math.random()*0.6; f.done = false; } }
+    });
+    bursts.forEach(b => { b.x+=b.vx; b.y+=b.vy; b.vx*=.92; b.vy*=.92; b.life-=.035; cx.strokeStyle = sign; cx.globalAlpha=Math.max(0,b.life); cx.lineWidth=1.4; cx.beginPath(); cx.moveTo(b.x,b.y); cx.lineTo(b.x-b.vx*3,b.y-b.vy*3); cx.stroke(); cx.globalAlpha=1; });
+    for (let i=bursts.length-1;i>=0;i--) if (bursts[i].life<=0) bursts.splice(i,1);
+    Object.entries(cities).forEach(([k,v]) => { const [x,y]=proj(v); cx.fillStyle = ink; cx.fillRect(x-2.5,y-2.5,5,5); if (Wd < 560 && (k === "HYD" || k === "MAA" || k === "BOM")) return; cx.font = "600 10px 'IBM Plex Mono', monospace"; cx.fillText(k, x+6, y-5); });
+    if (!reduce) requestAnimationFrame(draw);
+  }
+  size(); addEventListener("resize", size); draw();
+
+  /* ---------- click sparks ---------- */
+  const sp = document.getElementById("sparks"), sx = sp.getContext("2d"); let parts = [], running = false;
+  function sizeS(){ const d = Math.min(2, devicePixelRatio||1); sp.width = innerWidth*d; sp.height = innerHeight*d; sx.setTransform(d,0,0,d,0,0); }
+  sizeS(); addEventListener("resize", sizeS);
+  function loop(){
+    sx.clearRect(0,0,innerWidth,innerHeight);
+    parts.forEach(p => { p.x+=p.vx; p.y+=p.vy; p.vy+=.18; p.vx*=.96; p.life-=.04; sx.globalAlpha = Math.max(0,p.life); sx.strokeStyle = p.c; sx.lineWidth = 2; sx.lineCap="round"; sx.beginPath(); sx.moveTo(p.x,p.y); sx.lineTo(p.x-p.vx*2.2,p.y-p.vy*2.2); sx.stroke(); });
+    sx.globalAlpha = 1; parts = parts.filter(p => p.life > 0);
+    if (parts.length) requestAnimationFrame(loop); else running = false;
+  }
+  if (!reduce) addEventListener("pointerdown", (e) => {
+    const cols = [css("--sign"), css("--amber"), css("--route")];
+    for (let i=0;i<14;i++){ const a = Math.random()*Math.PI*2, v = 2 + Math.random()*4.5; parts.push({x:e.clientX,y:e.clientY,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.5,life:1,c:cols[i%3]}); }
+    if (!running){ running = true; requestAnimationFrame(loop); }
+  }, {passive:true});
+})();
+</script>
+
+</body>
+</html>
