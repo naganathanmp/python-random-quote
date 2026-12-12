@@ -1,4 +1,4 @@
--- TA Reimburse v2.0 - team sync server (Supabase / PostgreSQL)
+-- TA Reimburse v2.2 - team sync server (Supabase / PostgreSQL)
 -- Run once in your Supabase project: Dashboard > SQL Editor > New query > paste > Run.
 -- Safe to re-run. Every table has row-level security: a person only ever sees projects they
 -- own or joined, and the bills, files and chat of those projects.
@@ -165,6 +165,91 @@ drop policy if exists messages_insert on public.messages;
 create policy messages_select on public.messages for select to authenticated using (public.ta_is_member(project_id));
 create policy messages_insert on public.messages for insert to authenticated
   with check (public.ta_is_member(project_id) and author = auth.uid());
+
+-- ---------------------------------------------------------------- server-side checks (v2.2)
+-- The app checks every bill, but anyone with a valid sign-in could call this API directly. These
+-- triggers re-check what is written, so the server never stores nonsense even if the app is bypassed.
+-- They check types and ranges only; claim rules such as "remarks are mandatory" stay in the app.
+
+create or replace function public.ta_num_ok(d jsonb, k text, lo numeric, hi numeric) returns boolean
+language sql immutable as $$
+  select case when d -> k is null or jsonb_typeof(d -> k) = 'null' then true
+              when jsonb_typeof(d -> k) <> 'number' then false
+              else (d ->> k)::numeric between lo and hi end
+$$;
+
+create or replace function public.ta_text_ok(d jsonb, k text, maxlen int) returns boolean
+language sql immutable as $$
+  select d -> k is null or jsonb_typeof(d -> k) = 'null' or (jsonb_typeof(d -> k) = 'string' and length(d ->> k) <= maxlen)
+$$;
+
+create or replace function public.ta_validate_expense() returns trigger language plpgsql as $$
+declare d jsonb := new.data;
+begin
+  if tg_op = 'UPDATE' then
+    if new.project_id <> old.project_id then raise exception 'A bill cannot move to another project'; end if;
+    if new.created_by is distinct from old.created_by then raise exception 'The creator of a bill cannot be changed'; end if;
+  end if;
+  if new.deleted then return new; end if;
+  if jsonb_typeof(d) <> 'object' then raise exception 'Bill data must be an object'; end if;
+  if not public.ta_num_ok(d, 'amount', 0, 100000000) then raise exception 'Bill amount must be a number from 0 to 10 crore'; end if;
+  if not public.ta_num_ok(d, 'foreignAmount', 0, 100000000) then raise exception 'Foreign amount must be 0 or more'; end if;
+  if not public.ta_num_ok(d, 'exchangeRate', 0, 100000) then raise exception 'Exchange rate must be 0 or more'; end if;
+  if not public.ta_num_ok(d, 'km', 0, 100000) then raise exception 'Kilometres must be 0 or more'; end if;
+  if not public.ta_num_ok(d, 'rate', 0, 10000) then raise exception 'Rate per km must be 0 or more'; end if;
+  if not public.ta_num_ok(d, 'toll', 0, 1000000) then raise exception 'Toll must be 0 or more'; end if;
+  -- Bill date as days since 1 Jan 1970: from 1990 to about a year ahead.
+  if not public.ta_num_ok(d, 'date', 7305, (current_date - date '1970-01-01') + 400) then raise exception 'Bill date is out of range'; end if;
+  if coalesce(d ->> 'currency', 'INR') !~ '^[A-Z]{3}$' then raise exception 'Currency must be a 3-letter code'; end if;
+  if d ->> 'category' is not null and d ->> 'category' not in
+     ('AIR_FARE','BUS_FARE','EXPENSES_DURING_TRAVEL','TRAIN_FARE','PICKUP_DROP','BOARDING','LAUNDRY',
+      'LOCAL_CONVEYANCE','OTHER','TELEPHONE','VISA','INSURANCE','CAR_HIRE','CAR_PARKING') then
+    raise exception 'Unknown accounting head';
+  end if;
+  if not (public.ta_text_ok(d, 'vendor', 300) and public.ta_text_ok(d, 'billNo', 100) and public.ta_text_ok(d, 'remarks', 2000)
+          and public.ta_text_ok(d, 'mode', 100) and public.ta_text_ok(d, 'ocrText', 20000)) then
+    raise exception 'A text field is too long';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists ta_validate on public.expenses;
+create trigger ta_validate before insert or update on public.expenses for each row execute function public.ta_validate_expense();
+
+create or replace function public.ta_validate_project() returns trigger language plpgsql as $$
+declare d jsonb := new.data;
+begin
+  if tg_op = 'UPDATE' and new.owner <> old.owner then raise exception 'The owner of a project cannot be changed'; end if;
+  if d is null or new.deleted then return new; end if;
+  if jsonb_typeof(d) <> 'object' then raise exception 'Project data must be an object'; end if;
+  if not public.ta_num_ok(d, 'advance', 0, 100000000) then raise exception 'Advance must be 0 or more'; end if;
+  if coalesce(d ->> 'status', 'DRAFT') not in ('DRAFT','SUBMITTED','APPROVED','PAID','REJECTED') then raise exception 'Unknown claim status'; end if;
+  if (d ->> 'start') is not null and (d ->> 'end') is not null and (d ->> 'end')::numeric < (d ->> 'start')::numeric then
+    raise exception 'Trip end date is before the start date';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists ta_validate on public.projects;
+create trigger ta_validate before insert or update on public.projects for each row execute function public.ta_validate_project();
+
+alter table public.messages drop constraint if exists messages_body_len;
+alter table public.messages add constraint messages_body_len check (length(body) between 1 and 4000) not valid;
+
+-- ---------------------------------------------------------------- edit-conflict check (v2.2)
+-- Saves a bill only if nobody changed it since this phone last saw it (expected = that updated_at).
+-- Returns the new updated_at, or null when it was changed meanwhile (the app then shows both versions)
+-- or when row-level security refused it. Runs with the caller's rights, so the policies above apply.
+create or replace function public.ta_update_expense(p_id uuid, p_expected timestamptz, p_data jsonb, p_deleted boolean)
+returns timestamptz language plpgsql security invoker set search_path = public as $$
+declare v timestamptz;
+begin
+  update public.expenses set data = p_data, deleted = p_deleted
+   where id = p_id and updated_at = p_expected
+  returning updated_at into v;
+  return v;
+end $$;
+grant execute on function public.ta_update_expense(uuid, timestamptz, jsonb, boolean) to authenticated;
 
 -- No access at all for signed-out (anon) users.
 revoke all on public.projects, public.project_members, public.expenses, public.attachments, public.messages from anon;

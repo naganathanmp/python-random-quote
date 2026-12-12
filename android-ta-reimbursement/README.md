@@ -7,9 +7,42 @@ Bills are read on the phone (text recognition + an optional open-source AI model
 phone). Internet is used only to download that AI model once and, if you turn it on, to share a
 project with your team through your firm's own server.
 
-**Install:** copy `release/TA-Reimburse-v2.1.0.apk` to your phone, open it and allow
+**Install:** copy `release/TA-Reimburse-v2.2.0.apk` to your phone, open it and allow
 "Install unknown apps" for your file manager / browser when Android asks. Android 10 or newer.
-v2.1.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
+v2.2.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
+
+## What's new in 2.2.0 - faster, safer, steadier (from the technical assessment)
+
+**Smoother screens**
+- A double tap on a claim or button opens the screen once, not twice.
+- Pressing Back twice quickly goes back one screen, never two, and never leaves a blank page.
+- Swiping to the next bill, or merging two bills, replaces the bill screen instead of piling screens up, so one Back returns to the claim.
+- Back from Insights, Archive or Settings returns to Claims instead of closing the app, and each tab keeps its scroll position.
+- Editing your profile no longer resets the open screens.
+- A screen that is closing can no longer react to a data change and close the screen that replaced it.
+
+**Faster with years of bills**
+- The duplicate check compares a bill only with likely matches (same amount, same file or same bill number) through database indexes, instead of every bill ever saved.
+- Insights and reminders read small summaries instead of whole bills.
+
+**Nothing lost if the app is closed**
+- Imports and claim generation are queued on the phone and pick up where they stopped the next time the app starts.
+- Each bill, its details and its file are saved together in one step.
+
+**Backups**
+- A slim strip under your claims reminds you to choose a backup folder, or says when the last backup is more than 8 days old. "Back up now" runs it at once; the cross hides it for 3 days.
+
+**Team claims**
+- If two people change the same bill at the same moment, the first change is kept, and the second phone shows a note listing what differed, instead of one change silently overwriting the other.
+- Large claims sync completely, even when many bills share the same timestamp.
+- The server now checks amounts, dates, heads and text lengths itself, so a bill sent around the app is still checked. **Re-run `server/supabase-setup.sql` once in Supabase** to turn these checks on. The app still works with the old server until you do.
+
+**Error reports**
+- Problems that the app recovers from quietly are now written to a small log on the phone (no claim data), included in Settings → Send error report.
+
+**Under the hood**
+- Database version 5 (four new indexes, two new columns), upgraded automatically.
+- 114 automated tests (9 new: screen transitions, database upgrade, resumed imports, backup reminder, sync conflicts) and lint run on every push via GitHub Actions.
 
 ## What's new in 2.1.0 - make the app yours
 

@@ -90,7 +90,7 @@ fun ViewerScreen(attachmentId: Long, nav: NavHostController) {
         topBar = {
             TopAppBar(
                 title = { Text(att?.originalName ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                 actions = {
                     att?.let { a ->
                         IconButton(onClick = {

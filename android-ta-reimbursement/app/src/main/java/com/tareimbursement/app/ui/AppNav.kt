@@ -62,7 +62,9 @@ object Routes {
 fun AppNav(nav: NavHostController = rememberNavController()) {
     val c = LocalContext.current.container
     val profile by c.prefs.profile.collectAsState()
-    val start = if (profile.isComplete) Routes.HOME else Routes.ONBOARDING
+    // Chosen once: if it followed the profile, editing the profile later (or finishing onboarding)
+    // replaced the whole navigation graph and threw away the screens behind (v2.2 fix).
+    val start = rememberSaveable { if (profile.isComplete) Routes.HOME else Routes.ONBOARDING }
     val idArg = listOf(navArgument("id") { type = NavType.LongType })
     // Fast, subtle screen changes: a 90 ms cross-fade instead of the default 700 ms.
     // With "Reduce motion" on, screens change instantly.
@@ -76,7 +78,7 @@ fun AppNav(nav: NavHostController = rememberNavController()) {
         popExitTransition = { if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(fast) },
     ) {
         composable(Routes.ONBOARDING) {
-            ProfileScreen(onboarding = true, onBack = {}, onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
+            ProfileScreen(onboarding = true, onBack = {}, onDone = { nav.go(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
         }
         composable(Routes.HOME) { HomeScreen(nav) }
         composable(Routes.NEW_TRIP) { TripFormScreen(null, nav) }
@@ -92,7 +94,7 @@ fun AppNav(nav: NavHostController = rememberNavController()) {
         composable("team/{id}", idArg) { TeamScreen(it.arguments!!.getLong("id"), nav) }
         composable(Routes.VERIFY) { VerifyScreen(nav) }
         composable(Routes.ACCOUNT) { AccountScreen(nav) }
-        composable("profile") { ProfileScreen(onboarding = false, onBack = { nav.popBackStack() }, onDone = { nav.popBackStack() }) }
+        composable("profile") { ProfileScreen(onboarding = false, onBack = { nav.back() }, onDone = { nav.back() }) }
     }
     if (profile.isComplete) SharedFilesDialog(nav)
 }
@@ -100,6 +102,10 @@ fun AppNav(nav: NavHostController = rememberNavController()) {
 @Composable
 fun HomeScreen(nav: NavHostController) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Each tab keeps its scroll position, search and filters when you switch away and back (v2.2).
+    val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    // Back from Insights / Archive / Settings returns to Claims instead of closing the app.
+    androidx.activity.compose.BackHandler(enabled = tab != 0) { tab = 0 }
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -113,11 +119,13 @@ fun HomeScreen(nav: NavHostController) {
         },
     ) { pad ->
         val m = Modifier.padding(pad)
-        when (tab) {
-            0 -> ClaimsScreen(nav, m)
-            1 -> InsightsScreen(nav, m)
-            2 -> ArchiveScreen(nav, m)
-            else -> SettingsScreen(nav, m)
+        tabStates.SaveableStateProvider(tab) {
+            when (tab) {
+                0 -> ClaimsScreen(nav, m)
+                1 -> InsightsScreen(nav, m)
+                2 -> ArchiveScreen(nav, m)
+                else -> SettingsScreen(nav, m)
+            }
         }
     }
 }
@@ -141,7 +149,7 @@ fun SharedFilesDialog(nav: NavHostController) {
                     Text(
                         "${t.title} · ${t.clientName}", style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.fillMaxWidth().clickable {
-                            c.jobs.startImport(t.id, pending); c.pendingShared.value = emptyList(); nav.navigate(Routes.trip(t.id))
+                            c.jobs.startImport(t.id, pending); c.pendingShared.value = emptyList(); nav.go(Routes.trip(t.id))
                         }.padding(vertical = 12.dp),
                     )
                     HorizontalDivider()
@@ -149,7 +157,7 @@ fun SharedFilesDialog(nav: NavHostController) {
                 if (drafts.isEmpty()) Text("No open claims yet — create one.", modifier = Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { TextButton(onClick = { nav.navigate(Routes.NEW_TRIP) }) { Text("New claim") } },
+        confirmButton = { TextButton(onClick = { nav.go(Routes.NEW_TRIP) }) { Text("New claim") } },
         dismissButton = { TextButton(onClick = { c.pendingShared.value = emptyList() }) { Text("Cancel") } },
     )
 }

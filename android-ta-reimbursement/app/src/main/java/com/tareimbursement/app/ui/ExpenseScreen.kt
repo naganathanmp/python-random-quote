@@ -197,7 +197,10 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
     // If the expense was deleted / merged, leave the screen.
     var seen by remember { mutableStateOf(false) }
     // A bill deleted here or on a team member's phone (kept as a hidden "deleted" row) closes this screen.
-    LaunchedEffect(e?.id, e?.deleted) { if (e != null && !e.deleted) seen = true else if (seen) nav.popBackStack() }
+    val me = currentEntry()
+    LaunchedEffect(e?.id, e?.deleted) { if (e != null && !e.deleted) seen = true else if (seen) nav.popIfTop(me) }
+    // Leaving saves the bill once; a second Back press during the save is ignored (v2.2: it used to pop two screens).
+    var leaving by remember { mutableStateOf(false) }
 
     val supportCamera = rememberCamera { uri -> e?.let { c.jobs.startImport(it.tripId, listOf(uri), it.id) } }
     // Several files picked here: ask whether they are separate bills or documents for this bill.
@@ -240,6 +243,14 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
         modeOfTravel = mode.trim().ifBlank { ExpenseCategory.fromName(category)?.let { com.tareimbursement.app.core.RemarkWriter.mode(it, e.ocrText, vendor) }.orEmpty() },
         mileageKm = if (isMileage) kmValue ?: 0.0 else null, mileageRate = if (isMileage) perKmValue else null, tollAmount = if (isMileage) tollValue ?: 0.0 else null,
     )
+    fun leave(save: Boolean) {
+        if (leaving) return
+        leaving = true
+        scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            if (save) build(false)?.let { c.repo.saveExpense(it) }
+            if (!nav.back()) leaving = false
+        }
+    }
 
     /** Saves this bill as it is and opens the next (+1) or previous (-1) bill of the claim. */
     fun goTo(step: Int) {
@@ -247,13 +258,11 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
         val target = order.getOrNull(pos + step) ?: return
         scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
             if (!readOnly && loaded) build(false)?.let { c.repo.saveExpense(it) }
-            nav.navigate(Routes.expense(target)) { popUpTo(Routes.expense(expenseId)) { inclusive = true } }
+            nav.goReplacing(Routes.expense(target))
         }
     }
 
-    androidx.activity.compose.BackHandler(enabled = loaded && !readOnly && e != null) {
-        scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { build(false)?.let { c.repo.saveExpense(it) }; nav.popBackStack() }
-    }
+    androidx.activity.compose.BackHandler(enabled = loaded && !readOnly && e != null) { leave(save = true) }
 
     Scaffold(
         topBar = {
@@ -267,7 +276,7 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
                 },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (!readOnly && loaded) scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { build(false)?.let { c.repo.saveExpense(it) }; nav.popBackStack() } else nav.popBackStack()
+                        leave(save = !readOnly && loaded)
                     }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
                 },
                 actions = {
@@ -281,7 +290,7 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
         bottomBar = {
             if (!readOnly) Surface(tonalElevation = 3.dp) {
                 Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { build(false)?.let { c.repo.saveExpense(it) }; nav.popBackStack() } }, modifier = Modifier.weight(1f).height(50.dp)) { Text("Save draft") }
+                    OutlinedButton(onClick = { leave(save = true) }, modifier = Modifier.weight(1f).height(50.dp)) { Text("Save draft") }
                     Button(
                         onClick = {
                             tried = true
@@ -293,13 +302,15 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
                             if (amountValue == null || amountValue <= 0 || date == null || category == null || !sharesOk || description.isBlank()) return@Button
                             if (mode.isBlank()) { mode = com.tareimbursement.app.core.RemarkWriter.mode(ExpenseCategory.fromName(category), e?.ocrText.orEmpty(), vendor); if (mode.isBlank()) return@Button }
                             if (split == SplitMode.MANUAL && ents.size >= 2 && ents.none { it.id == entityId }) return@Button
+                            if (leaving) return@Button
+                            leaving = true
                             scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                                val updated = build(true) ?: return@launch
+                                val updated = build(true) ?: run { leaving = false; return@launch }
                                 c.repo.saveExpense(updated)
                                 // Jump to the next bill that still needs review.
                                 val next = c.repo.expenses.forTrip(updated.tripId).firstOrNull { !it.confirmed && it.id != updated.id }
-                                if (next != null) nav.navigate(Routes.expense(next.id)) { popUpTo(Routes.expense(updated.id)) { inclusive = true } }
-                                else nav.popBackStack()
+                                if (next != null) nav.goReplacing(Routes.expense(next.id))
+                                else if (!nav.back()) leaving = false
                             }
                         },
                         modifier = Modifier.weight(1.4f).height(50.dp),
@@ -324,7 +335,7 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
             // --------------- documents
             Text("Bill & supporting documents", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(atts, key = { it.id }) { a -> AttachmentTile(a, readOnly, c.repo.fileOf(a), onOpen = { nav.navigate(Routes.viewer(a.id)) },
+                items(atts, key = { it.id }) { a -> AttachmentTile(a, readOnly, c.repo.fileOf(a), onOpen = { nav.go(Routes.viewer(a.id)) },
                     onPrimary = { scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.repo.setPrimary(a.id) } }, onMove = { moveAtt = a.id }, onDelete = { scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.repo.deleteAttachment(a.id) } }, canMove = others.isNotEmpty()) }
                 if (!readOnly) item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -340,7 +351,8 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
             BillNotices(e, readOnly, ackReason, { ackReason = it },
                 onAck = { scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { build(false)?.let { c.repo.saveExpense(it) }; c.repo.acknowledgeTrust(e.id, ackReason); ackReason = "" } },
                 onDelete = { confirmDelete = true },
-                onDiscuss = if (tripShared) ({ nav.navigate(Routes.chat(e.tripId, e.uid)) }) else null)
+                onDiscuss = if (tripShared) ({ nav.go(Routes.chat(e.tripId, e.uid)) }) else null,
+                onDismissSyncNote = { scope.launch { c.repo.expenses.clearSyncNote(e.id) } })
 
             // --------------- duplicate warning (same claim: merge)
             dupOf?.let { d ->
@@ -353,7 +365,7 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
                         }
                         if (!readOnly) Row(Modifier.align(Alignment.End)) {
                             TextButton(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { build(false)?.let { c.repo.saveExpense(it.copy(duplicateOfId = 0)) } } }) { Text("Not a duplicate") }
-                            TextButton(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.repo.mergeExpense(e.id, d.id); nav.navigate(Routes.expense(d.id)) { popUpTo(Routes.expense(e.id)) { inclusive = true } } } }) { Text("Merge") }
+                            TextButton(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { seen = false; c.repo.mergeExpense(e.id, d.id); nav.goReplacing(Routes.expense(d.id)) } }) { Text("Merge") }
                         }
                     }
                 }
@@ -512,7 +524,7 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
         onDismissRequest = { picked = emptyList() },
         title = { Text("${picked.size} files selected") },
         text = { Text("Are these separate bills, or supporting documents (payment screenshot, boarding pass…) for this bill?") },
-        confirmButton = { TextButton(onClick = { e?.let { c.jobs.startImport(it.tripId, picked) }; picked = emptyList(); nav.popBackStack() }) { Text("Separate bills") } },
+        confirmButton = { TextButton(onClick = { e?.let { c.jobs.startImport(it.tripId, picked) }; picked = emptyList(); nav.back() }) { Text("Separate bills") } },
         dismissButton = { TextButton(onClick = { e?.let { c.jobs.startImport(it.tripId, picked, it.id) }; picked = emptyList() }) { Text("Documents for this bill") } },
     )
 
@@ -523,14 +535,14 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
         confirmButton = { TextButton(onClick = {
             confirmDelete = false
             seen = false                       // we navigate ourselves; don't pop twice
-            nav.popBackStack()                 // go back at once…
+            if (!nav.back()) seen = true       // go back at once (or let the auto-close do it)…
             c.appScope.launch { c.repo.deleteExpense(expenseId) }   // …and delete in the background
         }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )
     if (mergeOpen) PickExpenseDialog("Merge into…", "This bill's files become supporting documents of the expense you choose, and this entry is removed.", others, { mergeOpen = false }) { target ->
         mergeOpen = false
-        scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.repo.mergeExpense(expenseId, target.id); nav.navigate(Routes.expense(target.id)) { popUpTo(Routes.expense(expenseId)) { inclusive = true } } }
+        scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { seen = false; c.repo.mergeExpense(expenseId, target.id); nav.goReplacing(Routes.expense(target.id)) }
     }
     moveAtt?.let { aid ->
         PickExpenseDialog("Move document to…", "Choose the expense this document belongs to.", others, { moveAtt = null }) { target ->

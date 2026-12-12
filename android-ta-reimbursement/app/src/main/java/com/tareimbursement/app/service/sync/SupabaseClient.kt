@@ -130,6 +130,12 @@ class SupabaseClient(private val config: () -> ServerConfig, private val store: 
             headers = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
     }
 
+    /** Like [upsert], but returns the stored row(s), so the caller learns the server's updated_at. */
+    fun upsertReturning(table: String, row: JSONObject): JSONArray {
+        val text = call("POST", "/rest/v1/$table", JSONArray().put(row).toString(), headers = mapOf("Prefer" to "resolution=merge-duplicates,return=representation"))
+        return if (text.isBlank()) JSONArray() else JSONArray(text)
+    }
+
     fun insert(table: String, row: JSONObject) {
         call("POST", "/rest/v1/$table", JSONArray().put(row).toString(), headers = mapOf("Prefer" to "return=minimal"))
     }

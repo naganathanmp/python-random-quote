@@ -127,7 +127,7 @@ fun AccountScreen(nav: NavHostController) {
         busy = false
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Team sharing") }, navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Team sharing") }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad).imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Text("Share a project with your team: everyone adds their own bills from their phone, sees the team's spend, and discusses bills in the project chat. " +
@@ -226,14 +226,14 @@ fun TeamScreen(tripId: Long, nav: NavHostController) {
         busy = false
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Team") }, navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Team") }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
         if (t == null) return@Scaffold
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!t.shared) item {
                 SectionCard(title = "Share this project") {
                     Text("Invite the people travelling with you by e-mail or mobile number. Each of them adds their own bills on their phone; everyone sees the team's spend and can chat about bills. You stay the owner: you generate and submit the TA statement.",
                         style = MaterialTheme.typography.bodySmall)
-                    if (!signedIn) OutlinedButton(onClick = { nav.navigate(Routes.ACCOUNT) }) { Text("Set up team sharing first") }
+                    if (!signedIn) OutlinedButton(onClick = { nav.go(Routes.ACCOUNT) }) { Text("Set up team sharing first") }
                     else Button(enabled = !busy, onClick = { run { c.sync.shareTrip(tripId); msg = "Shared. Now invite your team below." } }) { Text("Share with team") }
                 }
             }
@@ -266,7 +266,7 @@ fun TeamScreen(tripId: Long, nav: NavHostController) {
                 }
             }
             if (t.shared) item {
-                OutlinedButton(onClick = { nav.navigate(Routes.chat(tripId)) }, modifier = Modifier.fillMaxWidth()) { Text("Open team chat") }
+                OutlinedButton(onClick = { nav.go(Routes.chat(tripId)) }, modifier = Modifier.fillMaxWidth()) { Text("Open team chat") }
             }
             item {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -356,7 +356,7 @@ fun ChatScreen(tripId: Long, billUid: String, nav: NavHostController) {
     fun billLabel(uid: String) = expenses.firstOrNull { it.uid == uid }?.let { "${it.vendor.ifBlank { it.description.take(30) }} · ${Fmt.date(it.date)} · ${Fmt.inr(it.amount)}" }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Team chat · ${trip?.title.orEmpty()}", maxLines = 1) }, navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) },
+        topBar = { TopAppBar(title = { Text("Team chat · ${trip?.title.orEmpty()}", maxLines = 1) }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(8.dp)) {
@@ -387,7 +387,7 @@ fun ChatScreen(tripId: Long, billUid: String, nav: NavHostController) {
                     ) {
                         if (!mine) Text(m.authorName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         if (m.expenseUid.isNotBlank()) Text("Re: ${billLabel(m.expenseUid) ?: "a bill"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.clickable { expenses.firstOrNull { it.uid == m.expenseUid }?.let { nav.navigate(Routes.expense(it.id)) } })
+                            modifier = Modifier.clickable { expenses.firstOrNull { it.uid == m.expenseUid }?.let { nav.go(Routes.expense(it.id)) } })
                         Text(m.body, style = MaterialTheme.typography.bodyMedium)
                         Text(fmt.format(Date(m.createdAt)) + if (!m.sent) " · sending…" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -437,7 +437,7 @@ fun VerifyScreen(nav: NavHostController) {
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Verify a document") }, navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Verify a document") }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Text("Checks the digital signature of a TA statement made by TA Reimburse: the combined PDF (signature inside the PDF), or the Excel statement together with its \".p7s\" signature file. A valid signature means the file is exactly as the person signed it.",

@@ -39,6 +39,7 @@ data class UiPrefs(
     /** Folder (SAF tree URI) for the weekly automatic backup; empty = off. */
     val backupFolder: String = "",
     val lastAutoBackup: Long = 0L,
+    val backupNudgeSnoozedUntil: Long = 0L,
 )
 
 /** Small key-value store for the profile and app settings (all on-device). */
@@ -103,7 +104,7 @@ class Prefs(context: Context) {
         indianGrouping = sp.getBoolean("ui_indian", true), showPaise = sp.getBoolean("ui_paise", true),
         defaultCurrency = sp.getString("ui_currency", "INR")!!, homeCity = sp.getString("ui_home_city", "")!!,
         batchScan = sp.getBoolean("ui_batch_scan", true), reminders = sp.getBoolean("ui_reminders", true),
-        backupFolder = sp.getString("ui_backup_folder", "")!!, lastAutoBackup = sp.getLong("ui_last_backup", 0L),
+        backupFolder = sp.getString("ui_backup_folder", "")!!, lastAutoBackup = sp.getLong("ui_last_backup", 0L), backupNudgeSnoozedUntil = sp.getLong("ui_backup_snooze", 0L),
     )
     private val _ui = MutableStateFlow(readUi())
     /** Look & feel and defaults chosen in Settings. */
@@ -114,7 +115,7 @@ class Prefs(context: Context) {
         sp.edit().putString("ui_theme", n.theme).putString("ui_accent", n.accent).putFloat("ui_text_scale", n.textScale)
             .putBoolean("ui_reduce_motion", n.reduceMotion).putBoolean("ui_indian", n.indianGrouping).putBoolean("ui_paise", n.showPaise)
             .putString("ui_currency", n.defaultCurrency).putString("ui_home_city", n.homeCity.trim()).putBoolean("ui_batch_scan", n.batchScan)
-            .putBoolean("ui_reminders", n.reminders).putString("ui_backup_folder", n.backupFolder).putLong("ui_last_backup", n.lastAutoBackup).apply()
+            .putBoolean("ui_reminders", n.reminders).putString("ui_backup_folder", n.backupFolder).putLong("ui_last_backup", n.lastAutoBackup).putLong("ui_backup_snooze", n.backupNudgeSnoozedUntil).apply()
         _ui.value = readUi()
         applyNumberStyle()
     }

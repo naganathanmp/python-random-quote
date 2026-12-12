@@ -112,7 +112,7 @@ fun TripFormScreen(tripId: Long?, nav: NavHostController) {
         topBar = {
             TopAppBar(
                 title = { Text(if (tripId == null) "New TA claim" else "Edit claim details") },
-                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
             )
         },
     ) { pad ->
@@ -194,7 +194,7 @@ fun TripFormScreen(tripId: Long?, nav: NavHostController) {
                             saveExtras(c, id, profile.name, profile.employeeCode, coTravellers, splitOn, splitAuto, entityRows)
                             val shared = c.pendingShared.value
                             if (shared.isNotEmpty()) { c.jobs.startImport(id, shared); c.pendingShared.value = emptyList() }
-                            nav.navigate(Routes.trip(id)) { popUpTo(Routes.NEW_TRIP) { inclusive = true } }
+                            nav.goReplacing(Routes.trip(id))
                         } else {
                             c.repo.trips.get(tripId)?.let { t ->
                                 c.repo.updateTrip(t.copy(title = title.trim(), clientName = client.trim(), projectCode = code.trim(), location = location.trim(), purpose = purpose.trim(),
@@ -203,7 +203,7 @@ fun TripFormScreen(tripId: Long?, nav: NavHostController) {
                                     budget = budgetValue?.takeIf { it > 0 }, dailyLimit = dailyValue?.takeIf { it > 0 }, dailyLimitPerPerson = limitPerPerson))
                                 saveExtras(c, t.id, profile.name, profile.employeeCode, coTravellers, splitOn, splitAuto, entityRows)
                             }
-                            nav.popBackStack()
+                            nav.back()
                         }
                     }
                 },

@@ -51,16 +51,17 @@ class HousekeepingWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val c = applicationContext.container
         val ui = c.prefs.ui.value
-        try { if (ui.reminders) remind(applicationContext, c.repo) } catch (_: Exception) { }
+        try { if (ui.reminders) remind(applicationContext, c.repo) } catch (e: Exception) { AppLog.w("reminders", "reminder check failed", e) }
         if (ui.backupFolder.isNotBlank() && System.currentTimeMillis() - ui.lastAutoBackup >= 6.5 * 24 * 3600 * 1000) {
-            try { AutoBackup.run(applicationContext) } catch (_: Exception) { return Result.retry() }
+            try { AutoBackup.run(applicationContext) } catch (e: Exception) { AppLog.w("backup", "weekly backup failed; will retry", e); return Result.retry() }
         }
         return Result.success()
     }
 
     private suspend fun remind(ctx: Context, repo: Repository) {
         val trips = repo.trips.all()
-        val review = trips.associate { t -> t.id to repo.expenses.forTrip(t.id).count { !it.confirmed } }
+        val counts = repo.expenses.pendingReviewCounts().associate { it.tripId to it.pending }
+        val review = trips.associate { t -> t.id to (counts[t.id] ?: 0) }
         val items = Reminders.due(trips, review, LocalDate.now())
         if (items.isEmpty()) return
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -108,7 +109,7 @@ object AutoBackup {
             while (cur.moveToNext()) { val n = cur.getString(1) ?: continue; if (n.startsWith(PREFIX)) found += cur.getString(0) to n }
         }
         found.sortedByDescending { it.second }.drop(4).forEach { (id, _) ->
-            try { DocumentsContract.deleteDocument(ctx.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) } catch (_: Exception) { }
+            try { DocumentsContract.deleteDocument(ctx.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) } catch (e: Exception) { AppLog.w("backup", "old backup not removed", e) }
         }
     }
 }

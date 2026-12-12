@@ -12,6 +12,9 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/** Bill number with common separators removed, lower-case (matches [com.tareimbursement.app.data.Repository.billKey]). */
+const val BILL_KEY_SQL = "LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(billNo, ' ', ''), '-', ''), '/', ''), '.', ''), '#', ''), '_', ''), ':', ''), ',', ''))"
+
 @Dao
 interface TripDao {
     @Insert suspend fun insert(t: TripEntity): Long
@@ -36,6 +39,7 @@ interface TripDao {
     @Query("SELECT COUNT(*) FROM trips WHERE claimNumber LIKE :prefix || '%'") suspend fun countClaimPrefix(prefix: String): Int
     @Query("SELECT * FROM trips WHERE uid = :uid") suspend fun byUid(uid: String): TripEntity?
     @Query("SELECT * FROM trips WHERE shared = 1") suspend fun sharedTrips(): List<TripEntity>
+    @Query("SELECT id, title FROM trips WHERE id IN (:ids)") suspend fun titles(ids: List<Long>): List<TripTitle>
 }
 
 @Dao
@@ -47,8 +51,13 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE id = :id") fun observe(id: Long): Flow<ExpenseEntity?>
     @Query("SELECT * FROM expenses WHERE tripId = :tripId AND deleted = 0 ORDER BY COALESCE(dateEpochDay, 99999999), createdAt") suspend fun forTrip(tripId: Long): List<ExpenseEntity>
     @Query("SELECT * FROM expenses WHERE tripId = :tripId AND deleted = 0 ORDER BY COALESCE(dateEpochDay, 99999999), createdAt") fun observeForTrip(tripId: Long): Flow<List<ExpenseEntity>>
-    @Query("SELECT * FROM expenses WHERE deleted = 0") fun observeAll(): Flow<List<ExpenseEntity>>
-    @Query("SELECT * FROM expenses WHERE deleted = 0") suspend fun all(): List<ExpenseEntity>
+    // Light queries (v2.2): never load the OCR text of every bill.
+    @Query("SELECT id, tripId, dateEpochDay, amount, vendor, billNo FROM expenses WHERE deleted = 0 AND id IN (:ids)") suspend fun lite(ids: List<Long>): List<BillLite>
+    @Query("SELECT id FROM expenses WHERE deleted = 0 AND amount BETWEEN :lo AND :hi") suspend fun idsByAmount(lo: Double, hi: Double): List<Long>
+    @Query("SELECT id FROM expenses WHERE deleted = 0 AND billNo != '' AND " + BILL_KEY_SQL + " = :key") suspend fun idsByBillKey(key: String): List<Long>
+    @Query("SELECT tripId, dateEpochDay, amount, category, suggestedCategory, vendor FROM expenses WHERE deleted = 0 AND amount IS NOT NULL") suspend fun spendRows(): List<SpendRow>
+    @Query("SELECT tripId, dateEpochDay, amount, category, suggestedCategory, vendor FROM expenses WHERE deleted = 0 AND amount IS NOT NULL") fun observeSpendRows(): Flow<List<SpendRow>>
+    @Query("SELECT tripId, COUNT(*) AS pending FROM expenses WHERE deleted = 0 AND confirmed = 0 GROUP BY tripId") suspend fun pendingReviewCounts(): List<ReviewCount>
     @Query("SELECT * FROM expenses WHERE uid = :uid") suspend fun byUid(uid: String): ExpenseEntity?
     /** Includes soft-deleted rows (sync). */
     @Query("SELECT * FROM expenses WHERE tripId = :tripId AND dirty = 1") suspend fun dirtyForTrip(tripId: Long): List<ExpenseEntity>
@@ -59,6 +68,8 @@ interface ExpenseDao {
     /** Clears the upload flag unless the bill changed again meanwhile. */
     @Query("UPDATE expenses SET dirty = 0 WHERE id = :id AND updatedAt = :ts") suspend fun clearDirty(id: Long, ts: Long)
     @Query("UPDATE expenses SET duplicateOfId = NULL WHERE duplicateOfId = :id") suspend fun clearDuplicateRefs(id: Long)
+    @Query("UPDATE expenses SET serverStamp = :stamp WHERE id = :id") suspend fun setServerStamp(id: Long, stamp: String)
+    @Query("UPDATE expenses SET syncNote = '' WHERE id = :id") suspend fun clearSyncNote(id: Long)
 }
 
 @Dao
@@ -73,7 +84,8 @@ interface AttachmentDao {
     @Query("SELECT * FROM attachments WHERE tripId = :tripId AND deleted = 0 ORDER BY isPrimary DESC, addedAt") fun observeForTrip(tripId: Long): Flow<List<AttachmentEntity>>
     @Query("UPDATE attachments SET expenseId = :to, isPrimary = 0 WHERE expenseId = :from") suspend fun moveAll(from: Long, to: Long)
     @Query("SELECT * FROM attachments WHERE uid = :uid") suspend fun byUid(uid: String): AttachmentEntity?
-    @Query("SELECT * FROM attachments WHERE deleted = 0") suspend fun all(): List<AttachmentEntity>
+    @Query("SELECT expenseId, sha256, dHash FROM attachments WHERE deleted = 0 AND expenseId IN (:ids)") suspend fun prints(ids: List<Long>): List<FilePrint>
+    @Query("SELECT DISTINCT expenseId FROM attachments WHERE deleted = 0 AND sha256 IN (:shas)") suspend fun expensesWithSha(shas: List<String>): List<Long>
     @Query("SELECT * FROM attachments WHERE tripId = :tripId AND dirty = 1") suspend fun dirtyForTrip(tripId: Long): List<AttachmentEntity>
 }
 
@@ -118,7 +130,7 @@ interface MessageDao {
 
 @Database(
     entities = [TripEntity::class, ExpenseEntity::class, AttachmentEntity::class, TripEventEntity::class, TravellerEntity::class, BillingEntity::class, MessageEntity::class],
-    version = 4, exportSchema = true,
+    version = 5, exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun trips(): TripDao

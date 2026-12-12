@@ -94,4 +94,22 @@ object SyncMapper {
             dirty = false, deleted = false, aiState = if (e.aiState == "QUEUED") "" else e.aiState,
         )
     }
+
+    /** Plain-English description of what this phone's edit was, when a teammate's version was kept instead. */
+    fun conflictNote(mine: ExpenseEntity, theirs: ExpenseEntity): String {
+        fun amt(v: Double?) = v?.let { "₹" + (if (it % 1.0 == 0.0) "%.0f".format(it) else "%.2f".format(it)) } ?: "blank"
+        fun day(v: Long?) = v?.let { java.time.LocalDate.ofEpochDay(it).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy")) } ?: "blank"
+        fun txt(v: String?) = v?.takeIf { it.isNotBlank() }?.let { "\"${it.take(60)}\"" } ?: "blank"
+        val diffs = buildList {
+            if (mine.amount != theirs.amount) add("amount ${amt(mine.amount)} (kept: ${amt(theirs.amount)})")
+            if (mine.dateEpochDay != theirs.dateEpochDay) add("date ${day(mine.dateEpochDay)} (kept: ${day(theirs.dateEpochDay)})")
+            if (mine.vendor != theirs.vendor) add("vendor ${txt(mine.vendor)} (kept: ${txt(theirs.vendor)})")
+            if (mine.billNo != theirs.billNo) add("bill no. ${txt(mine.billNo)} (kept: ${txt(theirs.billNo)})")
+            if (mine.category != theirs.category) add("head ${txt(mine.categoryEnum?.label)} (kept: ${txt(theirs.categoryEnum?.label)})")
+            if (mine.description != theirs.description) add("remarks ${txt(mine.description)} (kept: ${txt(theirs.description)})")
+            if (mine.modeOfTravel != theirs.modeOfTravel) add("mode ${txt(mine.modeOfTravel)} (kept: ${txt(theirs.modeOfTravel)})")
+        }
+        if (diffs.isEmpty()) return ""
+        return "A teammate changed this bill at the same time, so their version was kept. Your edit, not saved: " + diffs.joinToString("; ") + ". Re-enter your change if it is still needed."
+    }
 }

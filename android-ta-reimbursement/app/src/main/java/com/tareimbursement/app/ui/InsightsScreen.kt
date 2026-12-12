@@ -53,7 +53,9 @@ import com.tareimbursement.app.core.ClaimStatus
 import com.tareimbursement.app.core.InsightPeriod
 import com.tareimbursement.app.core.Insights
 import com.tareimbursement.app.core.InsightsEngine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -61,10 +63,12 @@ import java.util.Locale
 fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
     val c = LocalContext.current.container
     var period by rememberSaveable { mutableStateOf(InsightPeriod.ALL) }
-    val trigger by remember { combine(c.repo.trips.observeAll(), c.repo.expenses.observeAll()) { a, b -> a.hashCode() to b.hashCode() } }.collectAsState(initial = 0 to 0)
-    val insights by produceState<Insights?>(null, trigger, period) {
-        val (t, e) = c.repo.insightData()
-        value = InsightsEngine.compute(t, e, period)
+    // v2.2: light rows only (no OCR text), and the figures are worked out off the screen thread.
+    val data by remember { combine(c.repo.trips.observeAll(), c.repo.expenses.observeSpendRows()) { t, rows -> c.repo.insightTrips(t) to c.repo.insightExpenses(rows) } }
+        .collectAsState(initial = null)
+    val insights by produceState<Insights?>(null, data, period) {
+        val d = data ?: return@produceState
+        value = withContext(Dispatchers.Default) { InsightsEngine.compute(d.first, d.second, period) }
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -182,7 +186,7 @@ fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
             SectionCard(title = "Claim timeline") {
                 i.timeline.forEach { te ->
                     Row(Modifier.fillMaxWidth().clickable {
-                        nav.navigate(if (te.trip.status == ClaimStatus.DRAFT) Routes.trip(te.trip.id) else Routes.claim(te.trip.id))
+                        nav.go(if (te.trip.status == ClaimStatus.DRAFT) Routes.trip(te.trip.id) else Routes.claim(te.trip.id))
                     }.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
                         Box(Modifier.padding(top = 5.dp).size(10.dp).background(statusColor(te.trip.status), CircleShape))
                         Spacer(Modifier.width(10.dp))

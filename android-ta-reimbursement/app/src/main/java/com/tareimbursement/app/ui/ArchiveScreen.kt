@@ -78,6 +78,6 @@ fun ArchiveScreen(nav: NavHostController, modifier: Modifier) {
         } else if (archived.isNotEmpty() && shown.isEmpty()) item {
             Text("No claims match your search.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        items(shown, key = { it.id }) { t -> TripCard(t, false) { nav.navigate(Routes.claim(t.id)) } }
+        items(shown, key = { it.id }) { t -> TripCard(t, false) { nav.go(Routes.claim(t.id)) } }
     }
 }

@@ -83,7 +83,9 @@ fun ClaimScreen(tripId: Long, nav: NavHostController) {
     var reopenDialog by rememberSaveable { mutableStateOf(false) }
     var deleteDialog by rememberSaveable { mutableStateOf(false) }
     val t = trip
-    LaunchedEffect(t?.status) { if (t != null && !t.isArchived) nav.navigate(Routes.trip(tripId)) { popUpTo(Routes.claim(tripId)) { inclusive = true } } }
+    val me = currentEntry()
+    // Reopened (here or by the team owner): the editable claim screen takes this one's place.
+    LaunchedEffect(t?.status) { if (t != null && !t.isArchived) nav.replaceIfTop(me, Routes.trip(tripId)) }
     val gen = jobs[c.jobs.generateKey(tripId)]
     val outputs by produceState<ClaimOutputs?>(null, t?.outputsGeneratedAt, gen) {
         value = t?.let { tr -> withContext(Dispatchers.IO) { c.exporter.outputsFor(tr).takeIf { it.exist() } } }
@@ -93,7 +95,7 @@ fun ClaimScreen(tripId: Long, nav: NavHostController) {
         topBar = {
             TopAppBar(
                 title = { Text(t?.title ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                 actions = {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                     DropdownMenu(menu, { menu = false }) {
@@ -154,7 +156,7 @@ fun ClaimScreen(tripId: Long, nav: NavHostController) {
                 }
             }
             item { Text("Bills (${expenses.size})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
-            items(expenses, key = { it.id }) { e -> ExpenseRow(e, atts.count { it.expenseId == e.id }) { nav.navigate(Routes.expense(e.id)) } }
+            items(expenses, key = { it.id }) { e -> ExpenseRow(e, atts.count { it.expenseId == e.id }) { nav.go(Routes.expense(e.id)) } }
             item { Text("History", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
             items(events, key = { "ev${it.id}" }) { ev ->
                 Row(verticalAlignment = Alignment.Top) {
@@ -197,7 +199,7 @@ fun ClaimScreen(tripId: Long, nav: NavHostController) {
         onDismissRequest = { deleteDialog = false },
         title = { Text("Delete this claim permanently?") },
         text = { Text("All bills, outputs and history for this claim will be removed from this phone. Files you downloaded or e-mailed are not affected.") },
-        confirmButton = { TextButton(onClick = { deleteDialog = false; scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.repo.deleteTrip(tripId); nav.popBackStack() } }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+        confirmButton = { TextButton(onClick = { deleteDialog = false; scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.repo.deleteTrip(tripId); nav.back() } }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text("Cancel") } },
     )
 }

@@ -97,7 +97,7 @@ fun GenerateScreen(tripId: Long, nav: NavHostController) {
         topBar = {
             TopAppBar(
                 title = { Text("TA statement") },
-                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
             )
         },
     ) { pad ->
@@ -127,10 +127,10 @@ fun GenerateScreen(tripId: Long, nav: NavHostController) {
             }
             if (issues == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (blocking.isNotEmpty()) SectionCard(title = "Fix before generating") {
-                blocking.forEach { IssueRow(it, true) { it.expenseId?.let { id -> nav.navigate(Routes.expense(id)) } } }
+                blocking.forEach { IssueRow(it, true) { it.expenseId?.let { id -> nav.go(Routes.expense(id)) } } }
             }
             if (warnings.isNotEmpty()) SectionCard(title = "Please double-check") {
-                warnings.forEach { IssueRow(it, false) { it.expenseId?.let { id -> nav.navigate(Routes.expense(id)) } } }
+                warnings.forEach { IssueRow(it, false) { it.expenseId?.let { id -> nav.go(Routes.expense(id)) } } }
             }
             if (issues != null && issues!!.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary); Spacer(Modifier.width(8.dp))
@@ -170,7 +170,7 @@ fun GenerateScreen(tripId: Long, nav: NavHostController) {
                 confirmArchive = false
                 scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
                     c.repo.submit(tripId); c.jobs.clear(c.jobs.generateKey(tripId))
-                    nav.navigate(Routes.claim(tripId)) { popUpTo(Routes.HOME) }
+                    nav.go(Routes.claim(tripId)) { popUpTo(Routes.HOME) }
                 }
             }) { Text("Complete & archive") }
         },

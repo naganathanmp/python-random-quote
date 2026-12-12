@@ -46,7 +46,12 @@ class AppContainer(
     val signing = com.tareimbursement.app.service.SigningIdentity(context)
     val exporter = ExportManager(repo, renderer, identity = { e -> signing.get(e.name, e.employeeCode, e.organisation) }, appVersion = BuildConfig.VERSION_NAME)
     val backup = BackupManager(context) { db }
-    val jobs = com.tareimbursement.app.service.Jobs(importer, exporter) { ai.kick() }
+    /** Imports and statements; queued in private storage so they resume after the app is closed (v2.2). */
+    val jobs = com.tareimbursement.app.service.Jobs(
+        importer, exporter, java.io.File(context.filesDir, "queue"),
+        employee = { prefs.profile.value.toEmployee() },
+        tripExists = { repo.trips.get(it) != null },
+    ) { ai.kick() }
 
     // ---- Team sharing (Supabase). Off until the person enters a server and signs in.
     val supabase = com.tareimbursement.app.service.sync.SupabaseClient(
@@ -65,7 +70,7 @@ class AppContainer(
         syncJob?.cancel()
         syncJob = appScope.launch {
             kotlinx.coroutines.delay(3000)
-            try { sync.syncTrip(tripId) } catch (_: Exception) { }
+            try { sync.syncTrip(tripId) } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "claim upload failed; will retry", e) }
         }
     }
 
@@ -82,17 +87,22 @@ class TaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         com.tareimbursement.app.service.CrashLog.install(this, BuildConfig.VERSION_NAME)
+        com.tareimbursement.app.service.AppLog.init(this)
         if (!::container.isInitialized) container = AppContainer(this, AppDatabase.build(this))
         // Finish any AI reading that was interrupted, and retry bills where the AI couldn't start.
         container.appScope.launch {
-            try { if (container.models.installed() != null) container.repo.expenses.requeueAiLoadFailures() } catch (_: Exception) { }
+            try { if (container.models.installed() != null) container.repo.expenses.requeueAiLoadFailures() } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("start", "AI requeue failed", e) }
             container.ai.runQueue()
         }
+        // Carry on with imports or statements that were cut short when the app was last closed.
+        container.appScope.launch {
+            try { container.jobs.resumePending() } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("start", "could not resume queued work", e) }
+        }
         // Daily reminders and the weekly automatic backup.
-        try { com.tareimbursement.app.service.HousekeepingWorker.schedule(this) } catch (_: Exception) { }
+        try { com.tareimbursement.app.service.HousekeepingWorker.schedule(this) } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("start", "reminder schedule failed", e) }
         if (container.supabase.signedIn) {
             com.tareimbursement.app.service.sync.SyncWorker.schedule(this)
-            container.appScope.launch { try { container.sync.syncAll() } catch (_: Exception) { } }
+            container.appScope.launch { try { container.sync.syncAll() } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "start-up sync failed", e) } }
         }
         // Clean stale import staging / restore leftovers and old camera captures (> 2 days).
         try {
@@ -100,7 +110,7 @@ class TaApp : Application() {
             cacheDir.resolve("restore").deleteRecursively()
             val cutoff = System.currentTimeMillis() - 2L * 24 * 3600 * 1000
             cacheDir.resolve("camera").listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
-        } catch (_: Exception) { }
+        } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("start", "cache clean-up failed", e) }
     }
 }
 

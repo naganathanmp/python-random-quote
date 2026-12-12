@@ -68,7 +68,8 @@ data class TripEntity(
 @Entity(
     tableName = "expenses",
     foreignKeys = [ForeignKey(entity = TripEntity::class, parentColumns = ["id"], childColumns = ["tripId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("tripId"), Index(value = ["uid"], unique = true)],
+    // amount / dateEpochDay / aiState: duplicate checks and the AI queue look bills up by these (v2.2).
+    indices = [Index("tripId"), Index(value = ["uid"], unique = true), Index("amount"), Index("dateEpochDay"), Index("aiState")],
 )
 data class ExpenseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -133,6 +134,10 @@ data class ExpenseEntity(
     /** Possible duplicate found in this or another claim (strong match blocks until acknowledged). */
     @ColumnInfo(defaultValue = "''") val dupNote: String = "",
     @ColumnInfo(defaultValue = "0") val dupStrong: Boolean = false,
+    /** Team claims (v2.2): server time of the copy this phone last saw; an upload succeeds only if it is unchanged. */
+    @ColumnInfo(defaultValue = "''") val serverStamp: String = "",
+    /** Set when a teammate changed this bill at the same time: what was kept and what this phone's edit was. */
+    @ColumnInfo(defaultValue = "''") val syncNote: String = "",
 ) {
     val trust: com.tareimbursement.app.core.trust.TrustReport get() = com.tareimbursement.app.core.trust.TrustReport.decode(trustReport)
     val trustBlocked: Boolean get() = trustLevel == "BLOCK"
@@ -197,7 +202,7 @@ enum class AttachmentKind { IMAGE, PDF, TEXT, VIDEO, OTHER }
 @Entity(
     tableName = "attachments",
     foreignKeys = [ForeignKey(entity = ExpenseEntity::class, parentColumns = ["id"], childColumns = ["expenseId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("expenseId"), Index("tripId"), Index(value = ["uid"], unique = true)],
+    indices = [Index("expenseId"), Index("tripId"), Index(value = ["uid"], unique = true), Index("sha256")],
 )
 data class AttachmentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -289,3 +294,10 @@ data class TripWithStats(
     val startDate: LocalDate get() = LocalDate.ofEpochDay(startEpochDay)
     val endDate: LocalDate get() = LocalDate.ofEpochDay(endEpochDay)
 }
+
+/** Light rows (no OCR text) for duplicate checks, Insights and reminders (v2.2). */
+data class BillLite(val id: Long, val tripId: Long, val dateEpochDay: Long?, val amount: Double?, val vendor: String, val billNo: String)
+data class FilePrint(val expenseId: Long, val sha256: String, val dHash: Long?)
+data class TripTitle(val id: Long, val title: String)
+data class SpendRow(val tripId: Long, val dateEpochDay: Long?, val amount: Double, val category: String?, val suggestedCategory: String?, val vendor: String)
+data class ReviewCount(val tripId: Long, val pending: Int)

@@ -103,15 +103,17 @@ fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
                 item { Text("No claims match.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(drafts, key = { it.id }) { t ->
-                TripCard(t, jobs[c.jobs.importKey(t.id)] is JobState.Running, home) { nav.navigate(Routes.trip(t.id)) }
+                TripCard(t, jobs[c.jobs.importKey(t.id)] is JobState.Running, home) { nav.go(Routes.trip(t.id)) }
             }
             if (awaiting.isNotEmpty()) {
                 item { Text("Awaiting reimbursement", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
-                items(awaiting, key = { "a${it.id}" }) { t -> TripCard(t, false, home) { nav.navigate(Routes.claim(t.id)) } }
+                items(awaiting, key = { "a${it.id}" }) { t -> TripCard(t, false, home) { nav.go(Routes.claim(t.id)) } }
             }
+            // Below the claims, so it never hides them; a slim strip that can be snoozed.
+            if (all?.isNotEmpty() == true) item { BackupNudge(hasClaims = true) }
         }
         ExtendedFloatingActionButton(
-            onClick = { nav.navigate(Routes.NEW_TRIP) },
+            onClick = { nav.go(Routes.NEW_TRIP) },
             icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New TA claim") },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )

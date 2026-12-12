@@ -11,7 +11,7 @@ plain English, and an AI coding assistant wrote the code with me, one round of f
 
 ## Download
 
-**[Download TA Reimburse v2.1.0 (APK)](https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.1.0.apk)**
+**[Download TA Reimburse v2.2.0 (APK)](https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.2.0.apk)**
 
 It needs Android 10 or newer. Open the file on your phone and allow "Install unknown apps" when
 Android asks. New versions install over old ones and keep your claims.

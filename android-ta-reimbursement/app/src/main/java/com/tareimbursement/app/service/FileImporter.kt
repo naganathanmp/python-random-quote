@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import androidx.room.withTransaction
 import com.tareimbursement.app.core.FileSniffer
 import com.tareimbursement.app.core.ReceiptParser
 import com.tareimbursement.app.core.SniffedType
@@ -55,6 +56,20 @@ class FileImporter(
         val staging = File(cacheDir, "import/${UUID.randomUUID()}").apply { mkdirs() }
         val skipped = mutableListOf<String>()
         try {
+            val sources = stageUris(uris, staging, skipped, onProgress)
+            importFiles(tripId, sources, attachToExpenseId, staging, skipped, onProgress)
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    /**
+     * Copies the picked files into [staging] (private storage), so the import no longer depends on
+     * the other app's temporary permission and can resume after the app is closed (v2.2).
+     */
+    suspend fun stageUris(uris: List<Uri>, staging: File, skipped: MutableList<String>, onProgress: (ImportProgress) -> Unit = {}): List<Source> = withContext(Dispatchers.IO) {
+        staging.mkdirs()
+        run {
             val sources = mutableListOf<Source>()
             uris.forEachIndexed { i, uri ->
                 val name = displayName(uri) ?: "file_${i + 1}"
@@ -83,9 +98,7 @@ class FileImporter(
                     skipped += "$name (could not be read)"
                 }
             }
-            importFiles(tripId, sources, attachToExpenseId, staging, skipped, onProgress)
-        } finally {
-            staging.deleteRecursively()
+            sources
         }
     }
 
@@ -93,6 +106,8 @@ class FileImporter(
     suspend fun importFiles(
         tripId: Long, sources: List<Source>, attachToExpenseId: Long?, staging: File,
         skipped: MutableList<String> = mutableListOf(), onProgress: (ImportProgress) -> Unit = {},
+        /** Called once a staged file is fully handled (saved, attached or skipped); the job queue deletes it. */
+        onSourceDone: (File) -> Unit = {},
     ): ImportResult = withContext(Dispatchers.IO) {
         val expanded = mutableListOf<Source>()
         sources.forEachIndexed { i, s ->
@@ -100,12 +115,15 @@ class FileImporter(
             if (type == SniffedType.ZIP) {
                 onProgress(ImportProgress(0, sources.size, "Unzipping ${s.name}"))
                 try {
-                    val entries = ZipExpander.expand(s.file, File(staging, "zip_$i"))
+                    // Same folder for the same ZIP, so a resumed import overwrites a half-finished unzip.
+                    val out = File(staging, zipDirName(s.file)).apply { deleteRecursively() }
+                    val entries = ZipExpander.expand(s.file, out)
                     if (entries.isEmpty()) skipped += "${s.name} (empty ZIP)"
                     expanded += entries.map { Source(it.file, it.name) }
                 } catch (e: Exception) {
                     skipped += "${s.name} (${e.message ?: "invalid ZIP"})"
                 }
+                onSourceDone(s.file)
             } else expanded += s
         }
 
@@ -164,19 +182,25 @@ class FileImporter(
             val metaDate = meta.createdDate?.takeIf { d -> !d.isAfter(java.time.LocalDate.now()) && !d.isBefore(trip.startDate.minusDays(60)) }
             val fromMeta = parsed != null && parsed.date == null && metaDate != null
             if (fromMeta) parsed = parsed!!.copy(date = metaDate, dateConfident = false, dateFromMetadata = true)
-            val expenseId = repo.createExpenseFromReceipt(tripId, parsed, text)
             val (who, whoUid) = whoAmI()
-            repo.expenses.get(expenseId)?.let { e ->
-                repo.expenses.update(e.copy(addedBy = who, addedByUid = whoUid, dateFromMetadata = fromMeta,
-                    aiState = if (aiEnabled() && text.isNotBlank()) AI_QUEUED else ""))
+            // v2.2: the bill and its file record are saved together, so a crash never leaves a bill without its image.
+            val expenseId = repo.db.withTransaction {
+                val id = repo.createExpenseFromReceipt(tripId, parsed, text)
+                repo.expenses.get(id)?.let { e ->
+                    repo.expenses.update(e.copy(addedBy = who, addedByUid = whoUid, dateFromMetadata = fromMeta,
+                        aiState = if (aiEnabled() && text.isNotBlank()) AI_QUEUED else ""))
+                }
+                repo.attachments.insert(repo.touchA(AttachmentEntity(expenseId = id, tripId = tripId, storedPath = relPath, originalName = s.name, mimeType = mime, kind = kind.name, isPrimary = true, sizeBytes = stored.length(), sha256 = sha, dHash = hash)))
+                id
             }
-            repo.attachments.insert(repo.touchA(AttachmentEntity(expenseId = expenseId, tripId = tripId, storedPath = relPath, originalName = s.name, mimeType = mime, kind = kind.name, isPrimary = true, sizeBytes = stored.length(), sha256 = sha, dHash = hash)))
             applyTrust(expenseId, meta, text, isCamera = s.name.startsWith(CAMERA_PREFIX))
             if (repo.refreshDuplicates(expenseId).isNotBlank() || (repo.expenses.get(expenseId)?.duplicateOfId ?: 0) > 0) duplicates++
             created += expenseId
             } catch (e: Throwable) {
                 // One unreadable / too-large file never stops the other files in the same upload.
                 skipped += "${s.name} (could not be read${if (e is OutOfMemoryError) ": image too large" else ""})"
+            } finally {
+                onSourceDone(s.file)
             }
         }
         onProgress(ImportProgress(expanded.size, expanded.size, "Done"))
@@ -207,6 +231,8 @@ class FileImporter(
         const val AI_QUEUED = "QUEUED"
         /** Photos taken with the in-app camera are named with this prefix. */
         const val CAMERA_PREFIX = "Camera_"
+
+        fun zipDirName(zip: File) = "zip_" + Integer.toHexString(zip.name.hashCode())
 
         fun kindOf(t: SniffedType): AttachmentKind = when {
             t.isImage -> AttachmentKind.IMAGE

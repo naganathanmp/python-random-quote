@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,8 +36,19 @@ import com.tareimbursement.app.data.ExpenseEntity
 fun BillNotices(
     e: ExpenseEntity, readOnly: Boolean, reason: String, onReason: (String) -> Unit,
     onAck: () -> Unit, onDelete: () -> Unit, onDiscuss: (() -> Unit)?,
+    onDismissSyncNote: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Team edit conflict (v2.2): never silent - say what was kept and what this phone's edit was.
+        if (e.syncNote.isNotBlank()) {
+            Notice(Icons.Outlined.Sync, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, e.syncNote) {
+                Row {
+                    onDiscuss?.let { TextButton(onClick = it) { Text("Discuss with team") } }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismissSyncNote) { Text("Got it") }
+                }
+            }
+        }
         when (e.aiState) {
             "QUEUED" -> Notice(Icons.Outlined.AutoAwesome, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer,
                 "On-device AI is reading this bill… You can edit now; the AI never overwrites what you type.") { LinearProgressIndicator(Modifier.fillMaxWidth()) }

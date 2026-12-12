@@ -1,5 +1,6 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.material.icons.filled.Close
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
@@ -138,7 +139,7 @@ fun AutoBackupCard() {
     var busy by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            try { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
+            try { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("backup", "folder permission not kept", e) }
             c.prefs.updateUi { it.copy(backupFolder = uri.toString()) }
             Toast.makeText(ctx, "Weekly backup turned on", Toast.LENGTH_SHORT).show()
         }
@@ -160,5 +161,66 @@ fun AutoBackupCard() {
             if (on) TextButton(onClick = { c.prefs.updateUi { it.copy(backupFolder = "") } }) { Text("Turn off", color = MaterialTheme.colorScheme.error) }
         }
         Text("Backups contain client data - choose a private folder.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Claims list banner (v2.2): claims that are not synced live only on this phone, so ask for a backup
+ * folder, and nudge when the last automatic backup is more than 8 days old.
+ */
+@Composable
+fun BackupNudge(hasClaims: Boolean) {
+    val ctx = LocalContext.current
+    val c = ctx.container
+    val ui by c.prefs.ui.collectAsState()
+    val scope = rememberCoroutineScope()
+    var hidden by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("backup", "folder permission not kept", e) }
+            c.prefs.updateUi { it.copy(backupFolder = uri.toString()) }
+            Toast.makeText(ctx, "Weekly backup turned on", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val need = BackupAdvice.of(hasClaims, c.supabase.signedIn, ui.backupFolder, ui.lastAutoBackup, System.currentTimeMillis())
+    if (hidden || need == BackupAdvice.NONE || System.currentTimeMillis() < ui.backupNudgeSnoozedUntil) return
+    // One slim strip, so it never pushes the claims off a small screen.
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Backup reminder" },
+    ) {
+        Row(Modifier.padding(start = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(
+                if (need == BackupAdvice.NO_FOLDER) "Claims are only on this phone"
+                else "Last backup ${(System.currentTimeMillis() - ui.lastAutoBackup) / 86_400_000} days ago",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 2,
+            )
+            if (need == BackupAdvice.NO_FOLDER) TextButton(onClick = { safeLaunch(ctx) { pick.launch(null) } }) { Text("Back up") }
+            else TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch { val r = withContext(Dispatchers.IO) { runCatching { AutoBackup.run(ctx) } }; busy = false
+                    r.exceptionOrNull()?.let { com.tareimbursement.app.service.AppLog.w("backup", "manual backup failed", it) }
+                    Toast.makeText(ctx, r.fold({ "Saved $it" }, { "Backup failed: ${it.message}" }), Toast.LENGTH_LONG).show() }
+            }) { Text(if (busy) "Saving…" else "Back up now") }
+            // Hidden for three days, then it asks again.
+            androidx.compose.material3.IconButton(onClick = { hidden = true; c.prefs.updateUi { it.copy(backupNudgeSnoozedUntil = System.currentTimeMillis() + 3L * 86_400_000) } }) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Not now")
+            }
+        }
+    }
+}
+
+enum class BackupAdvice {
+    NONE, NO_FOLDER, OVERDUE;
+    companion object {
+        const val OVERDUE_MS = 8L * 24 * 3600 * 1000
+        fun of(hasClaims: Boolean, synced: Boolean, folder: String, lastBackup: Long, now: Long): BackupAdvice = when {
+            !hasClaims -> NONE
+            folder.isBlank() -> if (synced) NONE else NO_FOLDER
+            lastBackup > 0 && now - lastBackup > OVERDUE_MS -> OVERDUE
+            else -> NONE
+        }
     }
 }

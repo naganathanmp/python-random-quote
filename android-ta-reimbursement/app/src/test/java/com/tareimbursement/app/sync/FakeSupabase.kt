@@ -26,7 +26,9 @@ class FakeSupabase : Dispatcher() {
     private var clock = 0L
     var requests = 0
 
-    private fun now(): String { clock++; return "2026-11-25T10:00:00.%06d+00:00".format(clock) }
+    /** When true, every write gets the same time (tests rows sharing a timestamp at a page boundary). */
+    var freezeClock = false
+    private fun now(): String { if (!freezeClock || clock == 0L) clock++; return "2026-11-25T10:00:00.%06d+00:00".format(clock) }
     private fun json(code: Int, body: Any = "[]") = MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body.toString())
     private fun err(code: Int, msg: String) = json(code, JSONObject().put("message", msg))
 
@@ -95,10 +97,29 @@ class FakeSupabase : Dispatcher() {
             return json(200, out)
         }
 
+        // v2.2 conditional bill save: same rules as row-level security; null when changed meanwhile or refused.
+        if (path == "/rest/v1/rpc/ta_update_expense") {
+            if (!conditionalSave) return err(404, "Could not find the function public.ta_update_expense")
+            val b = JSONObject(body)
+            val cur = tables.getValue("expenses")[b.getString("p_id")] ?: return json(200, "null")
+            val pid = cur.getString("project_id")
+            if (!isMember(u, pid) || (cur.optString("created_by") != u.id && !isOwner(u, pid))) return json(200, "null")
+            if (cur.optString("updated_at") != b.getString("p_expected")) return json(200, "null")
+            val ts = now()
+            cur.put("data", b.getJSONObject("p_data")).put("deleted", b.getBoolean("p_deleted")).put("updated_at", ts)
+            return json(200, JSONObject.quote(ts))
+        }
+
         val table = path.removePrefix("/rest/v1/")
         return when (request.method) {
             "GET" -> json(200, select(u, table, query))
-            "POST" -> { val rows = JSONArray(body); for (i in 0 until rows.length()) { val e = write(u, table, rows.getJSONObject(i), request.getHeader("Prefer").orEmpty()); if (e != null) return e }; json(201, "") }
+            "POST" -> {
+                val rows = JSONArray(body); val ids = mutableListOf<String>()
+                for (i in 0 until rows.length()) { val r = rows.getJSONObject(i); val e = write(u, table, r, request.getHeader("Prefer").orEmpty()); if (e != null) return e; r.optString("id").takeIf { it.isNotBlank() }?.let { ids += it } }
+                if (request.getHeader("Prefer").orEmpty().contains("return=representation") && table in tables)
+                    json(201, JSONArray(ids.mapNotNull { tables.getValue(table)[it]?.let { r -> JSONObject(r.toString()) } }))
+                else json(201, "")
+            }
             else -> err(405, "method")
         }
     }
@@ -113,6 +134,7 @@ class FakeSupabase : Dispatcher() {
             q.all { (k, v) ->
                 when {
                     k in setOf("select", "order", "limit", "on_conflict") -> true
+                    k == "or" -> keysetAfter(r, v)
                     v.startsWith("eq.") -> r.optString(k) == v.removePrefix("eq.")
                     v.startsWith("gt.") -> r.optString(k) > v.removePrefix("gt.")
                     else -> true
@@ -120,8 +142,20 @@ class FakeSupabase : Dispatcher() {
             }
         }
         if (q["order"] == "updated_at.asc") out = out.sortedBy { it.optString("updated_at") }
+        if (q["order"] == "updated_at.asc,id.asc") out = out.sortedWith(compareBy({ it.optString("updated_at") }, { it.optString("id") }))
         q["limit"]?.toIntOrNull()?.let { out = out.take(it) }
         return JSONArray(out.map { JSONObject(it.toString()) })
+    }
+
+    /** Server set up with the v2.2 script (conditional save available). */
+    var conditionalSave = true
+
+    /** Supports exactly the keyset filter the app sends: (updated_at.gt."T",and(updated_at.eq."T",id.gt.ID)). */
+    private fun keysetAfter(r: JSONObject, v: String): Boolean {
+        val m = Regex("""^\(updated_at\.gt\."([^"]+)",and\(updated_at\.eq\."([^"]+)",id\.gt\.([^)]+)\)\)$""").find(v) ?: error("unsupported or= filter: $v")
+        val ts = m.groupValues[1]; val id = m.groupValues[3]
+        val rt = r.optString("updated_at")
+        return rt > ts || (rt == ts && r.optString("id") > id)
     }
 
     private fun write(u: User, table: String, row: JSONObject, prefer: String): MockResponse? {

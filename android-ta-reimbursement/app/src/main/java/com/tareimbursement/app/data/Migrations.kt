@@ -84,5 +84,18 @@ object Migrations {
 
     const val MESSAGES_SQL = "CREATE TABLE IF NOT EXISTS `messages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tripId` INTEGER NOT NULL, `uid` TEXT NOT NULL, `expenseUid` TEXT NOT NULL, `authorUid` TEXT NOT NULL, `authorName` TEXT NOT NULL, `body` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `sent` INTEGER NOT NULL, FOREIGN KEY(`tripId`) REFERENCES `trips`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
 
-    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /** v2.1 → v2.2: indexes so duplicate checks and the AI queue no longer scan every bill;
+     *  team edit-conflict tracking per bill. */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_expenses_amount` ON `expenses` (`amount`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_expenses_dateEpochDay` ON `expenses` (`dateEpochDay`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_expenses_aiState` ON `expenses` (`aiState`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_attachments_sha256` ON `attachments` (`sha256`)")
+            db.execSQL("ALTER TABLE `expenses` ADD COLUMN `serverStamp` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `expenses` ADD COLUMN `syncNote` TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 }

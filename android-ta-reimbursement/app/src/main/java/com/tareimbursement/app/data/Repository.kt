@@ -250,26 +250,44 @@ class Repository(val db: AppDatabase, val filesDir: File) {
 
     // ------------------------------------------------------------ duplicates (this and other claims)
 
-    suspend fun billPrints(): List<BillPrint> {
-        val titles = trips.all().associate { it.id to it.title }
-        val byExpense = attachments.all().groupBy { it.expenseId }
-        return expenses.all().flatMap { e ->
-            val atts = byExpense[e.id].orEmpty()
-            val base = BillPrint(e.id, e.tripId, titles[e.tripId].orEmpty(), null, null, e.date, e.amount, e.vendor.ifBlank { null }, e.billNo.ifBlank { null })
-            if (atts.isEmpty()) listOf(base) else atts.map { a -> base.copy(sha256 = a.sha256.ifBlank { null }, dHash = a.dHash) }
-        }
-    }
-
-    /** Re-checks one bill against every other bill on the phone; returns the note shown to the person. */
-    suspend fun refreshDuplicates(expenseId: Long, prints: List<BillPrint>? = null): String {
+    /**
+     * Re-checks one bill against the other bills on the phone; returns the note shown to the person.
+     * v2.2: only likely matches are loaded (same amount ±0.5, same file hash or same bill number), via
+     * indexes, so the cost per bill no longer grows with the size of the whole history.
+     */
+    suspend fun refreshDuplicates(expenseId: Long): String {
         val e = expenses.get(expenseId) ?: return ""
-        val all = prints ?: billPrints()
-        val mine = all.filter { it.expenseId == e.id }
-        val hits = mine.flatMap { Duplicates.find(it, all) }.sortedByDescending { it.strong }
+        val myFiles = attachments.prints(listOf(e.id))
+        val candidates = LinkedHashSet<Long>()
+        e.amount?.takeIf { it > 0 }?.let { candidates += expenses.idsByAmount(it - 0.5, it + 0.5) }
+        billKey(e.billNo)?.let { candidates += expenses.idsByBillKey(it) }
+        myFiles.mapNotNull { it.sha256.ifBlank { null } }.distinct().takeIf { it.isNotEmpty() }?.let { candidates += attachments.expensesWithSha(it) }
+        candidates -= e.id
+        val others = printsFor(candidates.toList())
+        val mine = printsFor(listOf(e.id), knownFiles = myFiles)
+        val hits = mine.flatMap { Duplicates.find(it, others) }.sortedByDescending { it.strong }
         val note = hits.firstOrNull()?.reason.orEmpty()
         val strong = hits.firstOrNull()?.strong == true
         if (note != e.dupNote || strong != e.dupStrong) expenses.update(touch(e.copy(dupNote = note, dupStrong = strong, trustAck = if (note.isBlank() && e.trustLevel != "WARN") "" else e.trustAck)))
         return note
+    }
+
+    /** Fingerprints (one per file, or one without a file) for the given bills, in chunks under SQLite's variable limit. */
+    private suspend fun printsFor(ids: List<Long>, knownFiles: List<FilePrint>? = null): List<BillPrint> {
+        if (ids.isEmpty()) return emptyList()
+        val out = mutableListOf<BillPrint>()
+        ids.chunked(400).forEach { chunk ->
+            val bills = expenses.lite(chunk)
+            if (bills.isEmpty()) return@forEach
+            val files = (knownFiles ?: attachments.prints(chunk)).groupBy { it.expenseId }
+            val titles = trips.titles(bills.map { it.tripId }.distinct()).associate { it.id to it.title }
+            bills.forEach { b ->
+                val base = BillPrint(b.id, b.tripId, titles[b.tripId].orEmpty(), null, null, b.dateEpochDay?.let { LocalDate.ofEpochDay(it) }, b.amount, b.vendor.ifBlank { null }, b.billNo.ifBlank { null })
+                val fs = files[b.id].orEmpty()
+                if (fs.isEmpty()) out += base else fs.forEach { f -> out += base.copy(sha256 = f.sha256.ifBlank { null }, dHash = f.dHash) }
+            }
+        }
+        return out
     }
 
     /** Keeps a flagged bill (trust warning or duplicate) with the person's reason. */
@@ -357,6 +375,7 @@ class Repository(val db: AppDatabase, val filesDir: File) {
                 e.dupNote.isNotBlank() && !e.dupStrong && e.trustAck.isBlank() -> out += ValidationIssue(e.id, "$label: ${e.dupNote} Please check it is not claimed twice.", false)
                 e.dupNote.isBlank() && (e.duplicateOfId ?: 0) > 0 -> out += ValidationIssue(e.id, "$label: possible duplicate of another bill with the same date & amount.", false)
             }
+            if (e.syncNote.isNotBlank()) out += ValidationIssue(e.id, "$label: a teammate changed this bill at the same time as you - open it to see what was kept.", false)
             if (!e.isMileage && (e.noBill || attachments.forExpense(e.id).isEmpty())) out += ValidationIssue(e.id, "$label: no bill attached (Sup Bills = N) — give clear details in the remarks.", false)
             val limit = e.categoryEnum?.let { limits[it] }
             if (limit != null && (e.amount ?: 0.0) > limit) out += ValidationIssue(e.id, "$label: ₹${e.amount} exceeds your policy limit of ₹$limit for ${e.categoryEnum!!.label}.", false)
@@ -416,18 +435,24 @@ class Repository(val db: AppDatabase, val filesDir: File) {
         events.insert(log(tripId, EventType.REOPENED, "Claim reopened for editing"))
     }
 
-    suspend fun insightData(): Pair<List<InsightTrip>, List<InsightExpense>> {
-        val ts = trips.all().map { t ->
-            InsightTrip(t.id, t.title, t.clientName, t.projectCode, t.startDate, t.endDate, t.claimStatus, t.advance,
-                t.submittedAt?.let { toDate(it) }, t.paidAt?.let { toDate(it) }, t.paidAmount, t.budget)
-        }
-        val es = expenses.all().filter { it.amount != null }.map {
-            InsightExpense(it.tripId, it.date, it.amount!!, it.categoryEnum ?: it.suggestedEnum ?: ExpenseCategory.OTHER, it.vendor)
-        }
-        return ts to es
+    suspend fun insightData(): Pair<List<InsightTrip>, List<InsightExpense>> =
+        insightTrips(trips.all()) to insightExpenses(expenses.spendRows())
+
+    fun insightTrips(list: List<TripEntity>): List<InsightTrip> = list.map { t ->
+        InsightTrip(t.id, t.title, t.clientName, t.projectCode, t.startDate, t.endDate, t.claimStatus, t.advance,
+            t.submittedAt?.let { toDate(it) }, t.paidAt?.let { toDate(it) }, t.paidAmount, t.budget)
+    }
+
+    fun insightExpenses(rows: List<SpendRow>): List<InsightExpense> = rows.map {
+        InsightExpense(it.tripId, it.dateEpochDay?.let { d -> LocalDate.ofEpochDay(d) }, it.amount, ExpenseCategory.fromName(it.category) ?: ExpenseCategory.fromName(it.suggestedCategory) ?: ExpenseCategory.OTHER, it.vendor)
     }
 
     companion object {
+        /** Same normalisation as [BILL_KEY_SQL]; null when the number is too short to compare. */
+        fun billKey(billNo: String): String? {
+            if (billNo.lowercase().count { it.isLetterOrDigit() } < 2) return null
+            return billNo.filterNot { it in " -/.#_:," }.lowercase()
+        }
         fun toDate(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
         fun millis(d: LocalDate): Long = d.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }

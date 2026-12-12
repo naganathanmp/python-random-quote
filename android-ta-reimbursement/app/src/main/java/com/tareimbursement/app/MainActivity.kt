@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
             val msg = try {
                 c.supabase.signInWithLink(data.toString())
                 com.tareimbursement.app.service.sync.SyncWorker.schedule(this@MainActivity)
-                try { c.sync.syncAll() } catch (_: Exception) { }
+                try { c.sync.syncAll() } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "resume sync failed", e) }
                 "Signed in to Team sharing as ${c.supabase.session?.contact}"
             } catch (e: Exception) { e.message ?: "Sign-in failed" }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_LONG).show() }

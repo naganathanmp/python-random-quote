@@ -63,7 +63,7 @@ import kotlin.system.exitProcess
 @Composable
 fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
     val ctx = LocalContext.current
-    var crashLogExists by remember { mutableStateOf(com.tareimbursement.app.service.CrashLog.exists(ctx)) }
+    var crashLogExists by remember { mutableStateOf(com.tareimbursement.app.service.CrashLog.exists(ctx) || com.tareimbursement.app.service.AppLog.exists(ctx)) }
     val c = ctx.container
     val scope = rememberCoroutineScope()
     val profile by c.prefs.profile.collectAsState()
@@ -86,7 +86,7 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
         item { Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         item {
             SectionCard(title = "Profile") {
-                SettingRow(Icons.Outlined.Person, profile.name, "${profile.employeeCode}${if (profile.designation.isNotBlank()) " · ${profile.designation}" else ""}\nClaims e-mailed to: ${profile.approverEmail.ifBlank { "not set" }}") { nav.navigate("profile") }
+                SettingRow(Icons.Outlined.Person, profile.name, "${profile.employeeCode}${if (profile.designation.isNotBlank()) " · ${profile.designation}" else ""}\nClaims e-mailed to: ${profile.approverEmail.ifBlank { "not set" }}") { nav.go("profile") }
             }
         }
         item { AppearanceCard() }
@@ -95,8 +95,8 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
         item {
             SectionCard(title = "Team & documents") {
                 SettingRow(Icons.Outlined.Group, "Team sharing",
-                    c.supabase.session?.let { "Signed in as ${it.contact}" } ?: "Share projects with your team, sync bills and chat") { nav.navigate(Routes.ACCOUNT) }
-                SettingRow(Icons.Outlined.Verified, "Verify a document", "Check the digital signature of a TA statement PDF or Excel") { nav.navigate(Routes.VERIFY) }
+                    c.supabase.session?.let { "Signed in as ${it.contact}" } ?: "Share projects with your team, sync bills and chat") { nav.go(Routes.ACCOUNT) }
+                SettingRow(Icons.Outlined.Verified, "Verify a document", "Check the digital signature of a TA statement PDF or Excel") { nav.go(Routes.VERIFY) }
             }
         }
         item {
@@ -126,13 +126,13 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
         }
         if (crashLogExists) item {
             SectionCard(title = "Error report") {
-                Text("The app recorded an unexpected error (technical details only — no claim data).", style = MaterialTheme.typography.bodySmall)
+                Text("The app recorded errors or background problems (technical details only — no claim data).", style = MaterialTheme.typography.bodySmall)
                 Row {
                     TextButton(onClick = {
-                        if (!com.tareimbursement.app.service.Sharing.share(ctx, listOf(com.tareimbursement.app.service.CrashLog.file(ctx)), "TA Reimburse error report", "Error report from TA Reimburse ${BuildConfig.VERSION_NAME}"))
+                        if (!com.tareimbursement.app.service.Sharing.share(ctx, listOf(com.tareimbursement.app.service.CrashLog.file(ctx), com.tareimbursement.app.service.AppLog.file(ctx)).filter { it.exists() && it.length() > 0 }, "TA Reimburse error report", "Error report from TA Reimburse ${BuildConfig.VERSION_NAME}"))
                             Toast.makeText(ctx, "No app available to share", Toast.LENGTH_LONG).show()
                     }) { Text("Share report") }
-                    TextButton(onClick = { com.tareimbursement.app.service.CrashLog.clear(ctx); crashLogExists = false }) { Text("Clear") }
+                    TextButton(onClick = { com.tareimbursement.app.service.CrashLog.clear(ctx); com.tareimbursement.app.service.AppLog.clear(ctx); crashLogExists = false }) { Text("Clear") }
                 }
             }
         }

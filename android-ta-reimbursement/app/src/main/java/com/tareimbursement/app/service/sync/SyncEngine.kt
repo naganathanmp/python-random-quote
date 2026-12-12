@@ -4,6 +4,7 @@ import com.tareimbursement.app.core.ClaimStatus
 import com.tareimbursement.app.data.AttachmentEntity
 import com.tareimbursement.app.data.BillingEntity
 import com.tareimbursement.app.data.EventType
+import com.tareimbursement.app.data.ExpenseEntity
 import com.tareimbursement.app.data.MessageEntity
 import com.tareimbursement.app.data.Repository
 import com.tareimbursement.app.data.TravellerEntity
@@ -115,7 +116,7 @@ class SyncEngine(
             cursors.put("hidden:${t.uid}", "1")
             cursors.clear("${t.uid}:")
             if (t.shared && t.myRole == "OWNER" && client.signedIn) {
-                try { client.upsert("projects", JSONObject().put("id", t.uid).put("owner", t.ownerUid).put("deleted", true)) } catch (_: Exception) { }
+                try { client.upsert("projects", JSONObject().put("id", t.uid).put("owner", t.ownerUid).put("deleted", true)) } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "server copy of a deleted claim not marked", e) }
             }
         }
     }
@@ -124,7 +125,7 @@ class SyncEngine(
         val s = me()
         val m = MessageEntity(tripId = tripId, body = body.trim().take(4000), expenseUid = expenseUid, authorUid = s.userId, authorName = myName().ifBlank { s.contact })
         val id = repo.messages.insert(m)
-        try { syncTrip(tripId) } catch (_: Exception) { /* stays unsent; retried by the next sync */ }
+        try { syncTrip(tripId) } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("chat", "message stays unsent; retried by the next sync", e) }
         return m.copy(id = id)
     }
 
@@ -190,17 +191,71 @@ class SyncEngine(
         val people = repo.travellers.forTrip(t.id).associate { it.id to it.uid }
         val ents = repo.entities.forTrip(t.id).associate { it.id to "${it.name}|${it.code}" }
         for (e in repo.expenses.dirtyForTrip(t.id)) {
+            val data = SyncMapper.expenseJson(e, { people[it] }, { ents[it] })
             try {
-                client.upsert("expenses", JSONObject().put("id", e.uid).put("project_id", t.uid)
-                    .put("data", SyncMapper.expenseJson(e, { people[it] }, { ents[it] })).put("deleted", e.deleted))
-                repo.expenses.clearDirty(e.id, e.updatedAt)
+                if (e.serverStamp.isBlank() || !conflictCheckAvailable) {
+                    // New bill (or a server without the v2.2 conflict check): plain upsert.
+                    val rows = client.upsertReturning("expenses", JSONObject().put("id", e.uid).put("project_id", t.uid).put("data", data).put("deleted", e.deleted))
+                    stampFrom(rows)?.let { repo.expenses.setServerStamp(e.id, it) }
+                    repo.expenses.clearDirty(e.id, e.updatedAt)
+                    continue
+                }
+                // Saved only if nobody changed the bill since this phone last saw it.
+                val newStamp = try {
+                    parseRpcStamp(client.rpc("ta_update_expense", JSONObject().put("p_id", e.uid).put("p_expected", e.serverStamp).put("p_data", data).put("p_deleted", e.deleted)))
+                } catch (x: ApiException) {
+                    if (x.code != 404) throw x
+                    // Server set up before v2.2: fall back to the old behaviour for this session.
+                    conflictCheckAvailable = false
+                    com.tareimbursement.app.service.AppLog.w("sync", "server has no edit-conflict check; re-run server/supabase-setup.sql")
+                    val rows = client.upsertReturning("expenses", JSONObject().put("id", e.uid).put("project_id", t.uid).put("data", data).put("deleted", e.deleted))
+                    stampFrom(rows) ?: ""
+                }
+                if (newStamp != null) {
+                    if (newStamp.isNotBlank()) repo.expenses.setServerStamp(e.id, newStamp)
+                    repo.expenses.clearDirty(e.id, e.updatedAt)
+                } else resolveRejected(t, e)
             } catch (x: ApiException) {
                 if (x.code == 401 || x.code == 0 || x.code >= 500) throw x
-                // Refused (e.g. someone else's bill): drop the local change and take the server copy again.
+                // Refused (e.g. someone else's bill, or the server's checks): drop the local change and take the server copy again.
+                com.tareimbursement.app.service.AppLog.w("sync", "bill change refused by the server (${x.code})", x)
                 repo.expenses.clearDirty(e.id, e.updatedAt)
                 cursors.put(cursorKey(t, "expenses"), "")
             }
         }
+    }
+
+    /** Set false for the rest of the session when the server predates the v2.2 conflict check. */
+    @Volatile private var conflictCheckAvailable = true
+
+    /**
+     * The conditional save changed nothing: either a teammate changed the bill meanwhile (a conflict:
+     * their copy is kept and this phone's edit is described on the bill), or the server refused the
+     * change (not this person's bill): the server copy is taken back.
+     */
+    private suspend fun resolveRejected(t: TripEntity, mine: ExpenseEntity) {
+        val rows = client.select("expenses", "id=eq.${mine.uid}&select=id,data,deleted,updated_at")
+        if (rows.length() == 0) { repo.expenses.clearDirty(mine.id, mine.updatedAt); cursors.put(cursorKey(t, "expenses"), ""); return }
+        val r = rows.getJSONObject(0)
+        val stamp = r.optString("updated_at")
+        if (sameInstant(stamp, mine.serverStamp)) {
+            // Unchanged on the server, so the save was refused: take the server copy again.
+            com.tareimbursement.app.service.AppLog.w("sync", "bill change refused (not allowed for this person)")
+            repo.expenses.clearDirty(mine.id, mine.updatedAt)
+            cursors.put(cursorKey(t, "expenses"), "")
+            return
+        }
+        val idOf = repo.travellers.forTrip(t.id).associate { it.uid to it.id }
+        val entOf = repo.entities.forTrip(t.id).associate { "${it.name}|${it.code}" to it.id }
+        if (r.optBoolean("deleted")) {
+            repo.attachments.forExpense(mine.id).forEach { repo.fileOf(it).delete() }
+            repo.expenses.update(mine.copy(deleted = true, dirty = false, serverStamp = stamp))
+            return
+        }
+        val theirs = SyncMapper.expenseFrom(r.getJSONObject("data"), mine.uid, t.id, mine, { idOf[it] }, { entOf[it] })
+        val note = SyncMapper.conflictNote(mine, theirs)
+        repo.expenses.update(theirs.copy(id = mine.id, dirty = false, serverStamp = stamp, syncNote = note))
+        repo.logEvent(t.id, EventType.UPDATED, "Edit conflict on a bill: a teammate's version was kept")
     }
 
     private suspend fun pushAttachments(t: TripEntity) {
@@ -314,24 +369,27 @@ class SyncEngine(
         var cursor = cursors.get(key)
         var fromOthers = 0
         while (true) {
-            val rows = client.select("expenses", "project_id=eq.${t.uid}&select=id,data,deleted,created_by,updated_at&order=updated_at.asc&limit=500" + (if (cursor.isNotBlank()) "&updated_at=gt.${q(cursor)}" else ""))
+            val rows = client.select("expenses", "project_id=eq.${t.uid}&select=id,data,deleted,created_by,updated_at&order=updated_at.asc,id.asc&limit=500" + pageFilter(cursor))
             if (rows.length() == 0) break
             val idOf = repo.travellers.forTrip(t.id).associate { it.uid to it.id }
             val entOf = repo.entities.forTrip(t.id).associate { "${it.name}|${it.code}" to it.id }
             for (i in 0 until rows.length()) {
                 val r = rows.getJSONObject(i)
                 val uid = r.getString("id")
-                cursor = r.getString("updated_at")
+                cursor = cursorOf(r)
+                val stamp = r.getString("updated_at")
                 val local = repo.expenses.byUid(uid)
+                // Edited here and not uploaded yet: kept; the upload then detects whether this is a conflict.
                 if (local != null && local.dirty) continue
                 if (r.optBoolean("deleted")) {
                     if (local != null && !local.deleted) {
                         repo.attachments.forExpense(local.id).forEach { repo.fileOf(it).delete() }
-                        repo.expenses.update(local.copy(deleted = true, dirty = false))
+                        repo.expenses.update(local.copy(deleted = true, dirty = false, serverStamp = stamp))
                     }
                     continue
                 }
                 val e = SyncMapper.expenseFrom(r.getJSONObject("data"), uid, t.id, local?.takeIf { !it.deleted } ?: local?.copy(deleted = false), { idOf[it] }, { entOf[it] })
+                    .copy(serverStamp = stamp)
                 if (local == null) { repo.expenses.insert(e.copy(id = 0)); if (r.optString("created_by") != myUid) fromOthers++ }
                 else if (e != local) repo.expenses.update(e.copy(id = local.id))
             }
@@ -345,16 +403,16 @@ class SyncEngine(
         val key = cursorKey(t, "attachments")
         var cursor = cursors.get(key)
         while (true) {
-            val rows = client.select("attachments", "project_id=eq.${t.uid}&select=id,expense_id,storage_path,sha256,data,deleted,updated_at&order=updated_at.asc&limit=200" + (if (cursor.isNotBlank()) "&updated_at=gt.${q(cursor)}" else ""))
+            val rows = client.select("attachments", "project_id=eq.${t.uid}&select=id,expense_id,storage_path,sha256,data,deleted,updated_at&order=updated_at.asc,id.asc&limit=200" + pageFilter(cursor))
             if (rows.length() == 0) break
             for (i in 0 until rows.length()) {
                 val r = rows.getJSONObject(i)
                 val uid = r.getString("id")
                 val local = repo.attachments.byUid(uid)
-                if (local != null && local.dirty) { cursor = r.getString("updated_at"); continue }
+                if (local != null && local.dirty) { cursor = cursorOf(r); continue }
                 val exp = repo.expenses.byUid(r.getString("expense_id"))
                 if (exp == null) break // its bill hasn't arrived yet: retry from here next time
-                cursor = r.getString("updated_at")
+                cursor = cursorOf(r)
                 val d = r.optJSONObject("data") ?: JSONObject()
                 if (r.optBoolean("deleted")) {
                     if (local != null) { repo.fileOf(local).delete(); repo.attachments.update(local.copy(deleted = true)) }
@@ -385,11 +443,11 @@ class SyncEngine(
         var cursor = cursors.get(key)
         val incoming = mutableListOf<MessageEntity>()
         while (true) {
-            val rows = client.select("messages", "project_id=eq.${t.uid}&select=id,expense_id,author,author_name,body,created_at,updated_at&order=updated_at.asc&limit=500" + (if (cursor.isNotBlank()) "&updated_at=gt.${q(cursor)}" else ""))
+            val rows = client.select("messages", "project_id=eq.${t.uid}&select=id,expense_id,author,author_name,body,created_at,updated_at&order=updated_at.asc,id.asc&limit=500" + pageFilter(cursor))
             if (rows.length() == 0) break
             for (i in 0 until rows.length()) {
                 val r = rows.getJSONObject(i)
-                cursor = r.getString("updated_at")
+                cursor = cursorOf(r)
                 val uid = r.getString("id")
                 val existing = repo.messages.byUid(uid)
                 if (existing != null) { if (!existing.sent) repo.messages.update(existing.copy(sent = true)); continue }
@@ -406,6 +464,31 @@ class SyncEngine(
     }
 
     companion object {
+        /** updated_at of the first returned row, if any. */
+        fun stampFrom(rows: org.json.JSONArray): String? = if (rows.length() > 0) rows.getJSONObject(0).optString("updated_at").ifBlank { null } else null
+        /** RPC result: a JSON string with the new time, or null when nothing was saved. */
+        fun parseRpcStamp(text: String): String? {
+            val v = text.trim()
+            if (v.isEmpty() || v == "null") return null
+            return v.removeSurrounding("\"")
+        }
+        fun sameInstant(a: String, b: String): Boolean = a == b || (parseTime(a) != null && parseTime(a) == parseTime(b) && micros(a) == micros(b))
+        private fun micros(s: String) = Regex("\\.(\\d+)").find(s)?.groupValues?.get(1)?.padEnd(6, '0') ?: "000000"
+
+        /**
+         * Keyset paging (v2.2): the cursor is "updated_at|id", and the next page starts after that exact
+         * row, so rows sharing one timestamp at a page boundary are never skipped. An old cursor (time
+         * only) still works.
+         */
+        fun pageFilter(cursor: String): String {
+            if (cursor.isBlank()) return ""
+            val ts = cursor.substringBefore('|'); val id = cursor.substringAfter('|', "")
+            fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+            return if (id.isBlank()) "&updated_at=gt.${enc(ts)}"
+            else "&or=" + enc("(updated_at.gt.\"$ts\",and(updated_at.eq.\"$ts\",id.gt.$id))")
+        }
+        fun cursorOf(r: JSONObject) = r.getString("updated_at") + "|" + r.getString("id")
+
         fun parseTime(s: String): Long? = try { java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() } catch (e: Exception) { null }
         /** Members can add and edit their own bills; only the owner edits claim details and generates / submits. */
         fun canManage(t: TripEntity) = !t.shared || t.myRole == "OWNER"
