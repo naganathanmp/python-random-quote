@@ -21,3 +21,10 @@
 # Digital signatures (BouncyCastle looks up algorithm classes by name).
 -keep class org.bouncycastle.** { *; }
 -dontwarn org.bouncycastle.**
+
+# v2.3 (MASVS-STORAGE-2): release builds don't write debug/info messages to the system log.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

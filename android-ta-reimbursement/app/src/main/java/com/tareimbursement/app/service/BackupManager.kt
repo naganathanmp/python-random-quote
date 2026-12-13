@@ -14,13 +14,26 @@ import java.util.zip.ZipOutputStream
  * Full backup (database + all bills + outputs + settings) to a single ZIP the user keeps
  * wherever they like, and restore from it. Everything stays under the user's control.
  */
-class BackupManager(private val context: Context, private val db: () -> AppDatabase) {
+class BackupManager(
+    private val context: Context,
+    private val db: () -> AppDatabase,
+    /** Backup password set in Settings, or null for a plain ZIP (v2.3). */
+    private val password: () -> String? = { null },
+    private val iterations: Int = BackupCrypto.DEFAULT_ITERATIONS,
+) {
+    /** True when new backups are password-protected. */
+    val protected: Boolean get() = !password().isNullOrEmpty()
+
+    /** Thrown by [restore] when the file is protected and no (or no correct) password was given. */
+    class PasswordNeeded : IllegalArgumentException("This backup is protected with a password.")
     private val dataDir get() = context.filesDir.parentFile!!
 
     fun backup(out: OutputStream) {
         // Flush WAL so the main database file is complete.
         db().query("PRAGMA wal_checkpoint(FULL)", null).use { it.moveToFirst() }
-        ZipOutputStream(out.buffered()).use { z ->
+        val pw = password()
+        val sink = if (pw.isNullOrEmpty()) out.buffered() else BackupCrypto.encrypting(out.buffered(), pw.toCharArray(), iterations)
+        ZipOutputStream(sink).use { z ->
             z.putNextEntry(ZipEntry("ta-backup.txt")); z.write("TA Reimbursement backup v1\n".toByteArray()); z.closeEntry()
             val dbFile = context.getDatabasePath(AppDatabase.NAME)
             addFile(z, dbFile, "db/${AppDatabase.NAME}")
@@ -39,7 +52,19 @@ class BackupManager(private val context: Context, private val db: () -> AppDatab
     fun backup(uri: Uri) { context.contentResolver.openOutputStream(uri)?.use { backup(it) } ?: throw IllegalStateException("Cannot write backup") }
 
     /** Validates and restores. The caller must restart the app afterwards. */
-    fun restore(input: InputStream, closeDb: () -> Unit) {
+    fun restore(input: InputStream, password: String? = null, closeDb: () -> Unit) {
+        val head = java.io.BufferedInputStream(input, 64 * 1024)
+        head.mark(16)
+        val first = ByteArray(BackupCrypto.magicLength).let { b -> var n = 0; while (n < b.size) { val r = head.read(b, n, b.size - n); if (r < 0) break; n += r }; b.copyOf(n) }
+        head.reset()
+        val plain: InputStream = if (BackupCrypto.isEncrypted(first)) {
+            if (password.isNullOrEmpty()) throw PasswordNeeded()
+            BackupCrypto.decrypting(head, password.toCharArray())
+        } else head
+        restorePlain(plain, closeDb)
+    }
+
+    private fun restorePlain(input: InputStream, closeDb: () -> Unit) {
         val staging = File(context.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
         val canonical = staging.canonicalPath + File.separator
         var marker = false

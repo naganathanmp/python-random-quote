@@ -1,5 +1,8 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -138,7 +141,9 @@ fun DateField(label: String, value: LocalDate?, onChange: (LocalDate) -> Unit, m
             trailingIcon = { Icon(Icons.Outlined.CalendarMonth, null) }, isError = isError, singleLine = true,
             supportingText = supporting?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth(),
         )
-        Box(Modifier.matchParentSize().clickable { open = true })
+        // The tap layer carries the field's name and value, so a screen reader says e.g. "Bill date, 25 Mar 2026, change".
+        Box(Modifier.matchParentSize().clickable(onClickLabel = "Change") { open = true }
+            .semantics { contentDescription = "$label, ${value?.let { Fmt.date(it) } ?: "not set"}"; role = androidx.compose.ui.semantics.Role.Button })
     }
     if (open) {
         val state = rememberDatePickerState(initialSelectedDateMillis = (value ?: LocalDate.now()).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())

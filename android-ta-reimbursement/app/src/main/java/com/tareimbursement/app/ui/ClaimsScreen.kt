@@ -1,5 +1,7 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -54,6 +56,8 @@ import com.tareimbursement.app.service.JobState
 @Composable
 fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
     val c = LocalContext.current.container
+    val appCtx = LocalContext.current
+    val unofficial = remember { com.tareimbursement.app.service.Integrity.status(appCtx) == com.tareimbursement.app.service.Integrity.Status.UNOFFICIAL }
     val all by remember(Unit) { c.repo.trips.observeWithStats() }.collectAsState(initial = null)
     val jobs by c.jobs.states.collectAsState()
     val profile by c.prefs.profile.collectAsState()
@@ -86,6 +90,7 @@ fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
                     Text("Your open TA claims", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (unofficial) item { UnofficialCopyBanner() }
             if (anyClaims) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.OutlinedTextField(query, { query = it }, placeholder = { Text("Search client, place or claim no.") }, singleLine = true,
@@ -115,7 +120,7 @@ fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
         ExtendedFloatingActionButton(
             onClick = { nav.go(Routes.NEW_TRIP) },
             icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New TA claim") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).semantics { contentDescription = "New TA claim" },
         )
     }
 }

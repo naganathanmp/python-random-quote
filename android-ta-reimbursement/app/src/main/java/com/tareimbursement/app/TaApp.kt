@@ -28,7 +28,7 @@ class AppContainer(
     renderer: com.tareimbursement.app.service.PageRenderer = com.tareimbursement.app.service.AndroidPageRenderer(),
     cipher: com.tareimbursement.app.service.SecretCipher = com.tareimbursement.app.service.KeystoreCipher(),
 ) {
-    companion object { const val HF_TOKEN = "hf_token"; const val SESSION = "server_session" }
+    companion object { const val HF_TOKEN = "hf_token"; const val SESSION = "server_session"; const val PENDING_SIGN_IN = "pending_sign_in"; const val BACKUP_PASSWORD = "backup_password" }
 
     val prefs = Prefs(context)
     val repo = Repository(db, context.filesDir)
@@ -45,7 +45,7 @@ class AppContainer(
     )
     val signing = com.tareimbursement.app.service.SigningIdentity(context)
     val exporter = ExportManager(repo, renderer, identity = { e -> signing.get(e.name, e.employeeCode, e.organisation) }, appVersion = BuildConfig.VERSION_NAME)
-    val backup = BackupManager(context) { db }
+    val backup = BackupManager(context, { db }, password = { secrets.get(BACKUP_PASSWORD) })
     /** Imports and statements; queued in private storage so they resume after the app is closed (v2.2). */
     val jobs = com.tareimbursement.app.service.Jobs(
         importer, exporter, java.io.File(context.filesDir, "queue"),
@@ -59,6 +59,8 @@ class AppContainer(
         object : com.tareimbursement.app.service.sync.SessionStore {
             override fun load() = com.tareimbursement.app.service.sync.Session.fromJson(secrets.get(SESSION))
             override fun save(s: com.tareimbursement.app.service.sync.Session?) { secrets.put(SESSION, s?.toJson()) }
+            override fun loadPending() = secrets.get(PENDING_SIGN_IN)
+            override fun savePending(v: String?) { secrets.put(PENDING_SIGN_IN, v) }
         },
     )
     val sync = com.tareimbursement.app.service.sync.SyncEngine(repo, supabase, PrefsCursorStore(context), { prefs.profile.value.name })

@@ -72,14 +72,19 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
     var busy by remember { mutableStateOf<String?>(null) }
     var restoreConfirm by remember { mutableStateOf<android.net.Uri?>(null) }
 
-    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+    val onBackupFile: (android.net.Uri?) -> Unit = { uri ->
         if (uri != null) scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-            busy = "Creating backup…"
-            try { withContext(Dispatchers.IO) { c.backup.backup(uri) }; Toast.makeText(ctx, "Backup saved", Toast.LENGTH_LONG).show() }
+            busy = if (c.backup.protected) "Encrypting backup…" else "Creating backup…"
+            try { withContext(Dispatchers.IO) { c.backup.backup(uri) }; Toast.makeText(ctx, if (c.backup.protected) "Encrypted backup saved" else "Backup saved", Toast.LENGTH_LONG).show() }
             catch (e: Exception) { Toast.makeText(ctx, "Backup failed: ${e.message}", Toast.LENGTH_LONG).show() }
             busy = null
         }
     }
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip"), onBackupFile)
+    // A password-protected backup isn't a ZIP, so it is saved with its own extension.
+    val lockedBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream"), onBackupFile)
+    var restorePassword by remember { mutableStateOf<android.net.Uri?>(null) }
+    var restoreError by remember { mutableStateOf("") }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) restoreConfirm = uri }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -106,24 +111,19 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
         }
         item {
             SectionCard(title = "Backup & restore") {
-                SettingRow(Icons.Outlined.Backup, "Back up all data", "Saves every claim, bill, output and setting into one ZIP file. It contains client data — keep it in a private place.") {
-                    safeLaunch(ctx) { backupLauncher.launch("TA-Reimburse-backup-${LocalDate.now()}.zip") }
+                SettingRow(Icons.Outlined.Backup, "Back up all data", if (c.backup.protected) "Saves every claim, bill, output and setting into one file, encrypted with your backup password."
+                    else "Saves every claim, bill, output and setting into one ZIP file. It contains client data: keep it private, or set a backup password under Privacy & security.") {
+                    safeLaunch(ctx) {
+                        if (c.backup.protected) lockedBackupLauncher.launch("TA-Reimburse-backup-${LocalDate.now()}.tabackup")
+                        else backupLauncher.launch("TA-Reimburse-backup-${LocalDate.now()}.zip")
+                    }
                 }
                 SettingRow(Icons.Outlined.Restore, "Restore from backup", "Replaces the data on this phone with a backup file.") { safeLaunch(ctx) { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) } }
                 busy?.let { Text(it, style = MaterialTheme.typography.bodySmall); LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
         }
         item { AutoBackupCard() }
-        item {
-            SectionCard(title = "Privacy") {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.secondary)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Bills are read on this phone (text scanner + optional on-device AI); no AI service or cloud reads them. Claims stay in the app's private storage. Only if you turn on Team sharing for a project are that project's bills and chat sent to the team server you set up, over HTTPS. Otherwise files leave the phone only when you choose Download, E-mail or Share.",
-                        style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
+        item { PrivacySecurityCard() }
         if (crashLogExists) item {
             SectionCard(title = "Error report") {
                 Text("The app recorded errors or background problems (technical details only — no claim data).", style = MaterialTheme.typography.bodySmall)
@@ -163,6 +163,46 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
         )
     }
 
+    fun runRestore(uri: android.net.Uri, password: String?) {
+        scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            busy = "Restoring…"
+            try {
+                withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openInputStream(uri)?.use { input -> c.backup.restore(input, password) { c.db.close() } } ?: throw IllegalStateException("Cannot read file")
+                }
+                val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                ctx.startActivity(i)
+                exitProcess(0)
+            } catch (e: com.tareimbursement.app.service.BackupManager.PasswordNeeded) {
+                busy = null; restoreError = ""; restorePassword = uri
+            } catch (e: com.tareimbursement.app.service.BackupCrypto.WrongPassword) {
+                busy = null; restoreError = "Wrong password, or the file was changed."; restorePassword = uri
+            } catch (e: Exception) {
+                busy = null
+                Toast.makeText(ctx, "Restore failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    restorePassword?.let { uri ->
+        var pw by remember(uri) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { restorePassword = null },
+            title = { Text("Backup password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This backup is encrypted. Enter the password that was set when it was made.", style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.material3.OutlinedTextField(pw, { pw = it }, label = { Text("Password") }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
+                        isError = restoreError.isNotBlank(), supportingText = { if (restoreError.isNotBlank()) Text(restoreError) })
+                }
+            },
+            confirmButton = { TextButton(enabled = pw.isNotEmpty(), onClick = { restorePassword = null; runRestore(uri, pw) }) { Text("Restore", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { restorePassword = null }) { Text("Cancel") } },
+        )
+    }
+
     restoreConfirm?.let { uri ->
         AlertDialog(
             onDismissRequest = { restoreConfirm = null },
@@ -171,20 +211,7 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
             confirmButton = {
                 TextButton(onClick = {
                     restoreConfirm = null
-                    scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                        busy = "Restoring…"
-                        try {
-                            withContext(Dispatchers.IO) {
-                                ctx.contentResolver.openInputStream(uri)?.use { input -> c.backup.restore(input) { c.db.close() } } ?: throw IllegalStateException("Cannot read file")
-                            }
-                            val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                            ctx.startActivity(i)
-                            exitProcess(0)
-                        } catch (e: Exception) {
-                            busy = null
-                            Toast.makeText(ctx, "Restore failed: ${e.message}", Toast.LENGTH_LONG).show()
-                        }
-                    }
+                    runRestore(uri, c.secrets.get(com.tareimbursement.app.AppContainer.BACKUP_PASSWORD))
                 }) { Text("Restore", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { restoreConfirm = null }) { Text("Cancel") } },

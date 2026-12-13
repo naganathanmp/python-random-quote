@@ -7,7 +7,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.lifecycleScope
+import com.tareimbursement.app.service.AppLock
+import com.tareimbursement.app.service.WindowSecurity
 import com.tareimbursement.app.ui.AppNav
+import com.tareimbursement.app.ui.LockScreen
 import com.tareimbursement.app.ui.TaTheme
 import kotlinx.coroutines.launch
 
@@ -16,7 +26,31 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) { handleShare(intent); handleSignInLink(intent) }
-        setContent { TaTheme { AppNav() } }
+        val c = container
+        WindowSecurity.apply(this, c.prefs.ui.value)
+        // Follow the Privacy & security switches while the app is open.
+        lifecycleScope.launch { c.prefs.ui.collect { ui -> WindowSecurity.apply(this@MainActivity, ui); if (!ui.appLock) AppLock.unlock() } }
+        setContent {
+            TaTheme {
+                val locked by AppLock.locked.collectAsState()
+                Box(Modifier.fillMaxSize()) {
+                    // While locked the claims stay underneath (so nothing is lost) but are hidden from
+                    // the screen and from accessibility services.
+                    Box(if (locked) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) { AppNav() }
+                    if (locked) LockScreen { AppLock.prompt(this@MainActivity, it) }
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppLock.onShown(this, container.prefs.ui.value.appLock)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLock.onHidden()
     }
 
     override fun onNewIntent(intent: Intent) {

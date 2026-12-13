@@ -31,6 +31,9 @@ data class Session(val accessToken: String, val refreshToken: String, val expire
 interface SessionStore {
     fun load(): Session?
     fun save(s: Session?)
+    /** The sign-in this phone asked for ("contact|time"), kept until it is used or expires (v2.3). */
+    fun loadPending(): String? = null
+    fun savePending(v: String?) {}
 }
 
 class ApiException(val code: Int, message: String) : IOException(message)
@@ -54,6 +57,7 @@ class SupabaseClient(private val config: () -> ServerConfig, private val store: 
     fun sendCode(contact: String) {
         val body = JSONObject().put("create_user", true)
         if (contact.contains('@')) body.put("email", contact.trim().lowercase()) else body.put("phone", normalizePhone(contact))
+        store.savePending(normalizeContact(contact) + "|" + now())
         // The e-mail's sign-in link opens the app (tareimburse://auth); the 6-digit code works too when the server's e-mail shows it.
         call("POST", "/auth/v1/otp?redirect_to=" + URLEncoder.encode(APP_REDIRECT, "UTF-8"), body.toString(), auth = false)
     }
@@ -80,15 +84,33 @@ class SupabaseClient(private val config: () -> ServerConfig, private val store: 
             val type = p["type"]?.takeIf { it in setOf("magiclink", "signup", "email", "invite") } ?: "magiclink"
             sessionFrom(JSONObject(call("POST", "/auth/v1/verify", JSONObject().put("type", type).put("token_hash", token).toString(), auth = false)))
         }
+        // v2.3 (OWASP MASVS-AUTH / login CSRF): a link is accepted only for the sign-in this phone asked
+        // for in the last hour. Otherwise any app or web page could open tareimburse://auth with a
+        // stranger's token and quietly sign this phone in to the stranger's account.
+        val pending = store.loadPending()?.split('|')
+        val asked = pending?.getOrNull(0).orEmpty()
+        val at = pending?.getOrNull(1)?.toLongOrNull() ?: 0L
+        if (asked.isBlank() || now() - at > PENDING_MS || !sameContact(asked, s)) {
+            try { finish(open("POST", "/auth/v1/logout", auth = false, headers = mapOf("Authorization" to "Bearer ${s.accessToken}"))) } catch (_: Exception) { }
+            throw ApiException(403, if (asked.isBlank() || now() - at > PENDING_MS)
+                "This sign-in link wasn't requested from this phone (or the request is over an hour old). Tap Send code here and use the new e-mail."
+                else "This sign-in link is for a different person than the one you entered here. Nothing was changed.")
+        }
+        store.savePending(null)
         cached = s; store.save(s)
         return s
     }
+
+    private fun sameContact(asked: String, s: Session): Boolean =
+        if (asked.contains('@')) asked.equals(s.email, ignoreCase = true)
+        else asked.filter { it.isDigit() }.let { it.isNotEmpty() && it == s.phone.filter { d -> d.isDigit() } }
 
     fun verifyCode(contact: String, code: String): Session {
         val email = contact.contains('@')
         val body = JSONObject().put("token", code.trim()).put("type", if (email) "email" else "sms")
         if (email) body.put("email", contact.trim().lowercase()) else body.put("phone", normalizePhone(contact))
         val s = sessionFrom(JSONObject(call("POST", "/auth/v1/verify", body.toString(), auth = false)))
+        store.savePending(null)
         cached = s; store.save(s)
         return s
     }
@@ -211,6 +233,8 @@ class SupabaseClient(private val config: () -> ServerConfig, private val store: 
 
     companion object {
         const val APP_REDIRECT = "tareimburse://auth"
+        /** How long a requested sign-in link stays acceptable. */
+        const val PENDING_MS = 60L * 60 * 1000
 
         /** "+91 98123 45678", "098123 45678", "9812345678" → "+919812345678" (India default). */
         fun normalizePhone(s: String): String {

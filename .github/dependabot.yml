@@ -1,0 +1,12 @@
+# Weekly checks for library and GitHub Action updates, including security fixes (MASVS-CODE-3).
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /android-ta-reimbursement
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

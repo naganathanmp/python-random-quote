@@ -11,7 +11,7 @@ plain English, and an AI coding assistant wrote the code with me, one round of f
 
 ## Download
 
-**[Download TA Reimburse v2.2.0 (APK)](https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.2.0.apk)**
+**[Download TA Reimburse v2.3.0 (APK)](https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.3.0.apk)**
 
 It needs Android 10 or newer. Open the file on your phone and allow "Install unknown apps" when
 Android asks. New versions install over old ones and keep your claims.
@@ -40,7 +40,11 @@ A visual, step-by-step guide: installing, scanning bills, team claims and common
 - Bills are read on the phone. The AI model is downloaded once and then works offline.
 - Team sync is off unless you turn it on. When it is on, each member sees only the claims they
   were invited to.
-- Backups go only to a folder you choose.
+- Backups go only to a folder you choose, and can be encrypted with a password.
+- Optional app lock (fingerprint, face or screen lock). Claims are hidden in the recent-apps screen.
+
+Security and accessibility are checked against OWASP MASVS v2, the OWASP Mobile Top 10 and
+WCAG 2.2. See the [standards compliance table](android-ta-reimbursement/docs/STANDARDS.md).
 
 ## In this repository
 

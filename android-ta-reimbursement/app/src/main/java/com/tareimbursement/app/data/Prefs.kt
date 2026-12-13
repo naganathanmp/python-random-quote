@@ -40,6 +40,12 @@ data class UiPrefs(
     val backupFolder: String = "",
     val lastAutoBackup: Long = 0L,
     val backupNudgeSnoozedUntil: Long = 0L,
+    /** v2.3 privacy & security: ask for fingerprint / face / screen lock after 1 minute away. */
+    val appLock: Boolean = false,
+    /** Show a blank card instead of the claims in the recent-apps screen (Android 13+). */
+    val hideInRecents: Boolean = true,
+    /** Block screenshots and screen recording of the app. */
+    val blockScreenshots: Boolean = false,
 )
 
 /** Small key-value store for the profile and app settings (all on-device). */
@@ -105,6 +111,7 @@ class Prefs(context: Context) {
         defaultCurrency = sp.getString("ui_currency", "INR")!!, homeCity = sp.getString("ui_home_city", "")!!,
         batchScan = sp.getBoolean("ui_batch_scan", true), reminders = sp.getBoolean("ui_reminders", true),
         backupFolder = sp.getString("ui_backup_folder", "")!!, lastAutoBackup = sp.getLong("ui_last_backup", 0L), backupNudgeSnoozedUntil = sp.getLong("ui_backup_snooze", 0L),
+        appLock = sp.getBoolean("ui_app_lock", false), hideInRecents = sp.getBoolean("ui_hide_recents", true), blockScreenshots = sp.getBoolean("ui_block_screens", false),
     )
     private val _ui = MutableStateFlow(readUi())
     /** Look & feel and defaults chosen in Settings. */
@@ -115,7 +122,8 @@ class Prefs(context: Context) {
         sp.edit().putString("ui_theme", n.theme).putString("ui_accent", n.accent).putFloat("ui_text_scale", n.textScale)
             .putBoolean("ui_reduce_motion", n.reduceMotion).putBoolean("ui_indian", n.indianGrouping).putBoolean("ui_paise", n.showPaise)
             .putString("ui_currency", n.defaultCurrency).putString("ui_home_city", n.homeCity.trim()).putBoolean("ui_batch_scan", n.batchScan)
-            .putBoolean("ui_reminders", n.reminders).putString("ui_backup_folder", n.backupFolder).putLong("ui_last_backup", n.lastAutoBackup).putLong("ui_backup_snooze", n.backupNudgeSnoozedUntil).apply()
+            .putBoolean("ui_reminders", n.reminders).putString("ui_backup_folder", n.backupFolder).putLong("ui_last_backup", n.lastAutoBackup).putLong("ui_backup_snooze", n.backupNudgeSnoozedUntil)
+            .putBoolean("ui_app_lock", n.appLock).putBoolean("ui_hide_recents", n.hideInRecents).putBoolean("ui_block_screens", n.blockScreenshots).apply()
         _ui.value = readUi()
         applyNumberStyle()
     }

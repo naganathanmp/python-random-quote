@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tareimbursement.app.container
@@ -80,16 +81,21 @@ fun AppearanceCard() {
         Text(if (ui.theme == "SYSTEM") "Follows your phone's dark mode setting." else "Always ${ui.theme.lowercase()}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
 
         SettingLine("Accent colour", Accent.of(ui.accent).label)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(bottom = 6.dp)) {
             Accent.entries.filter { it != Accent.WALLPAPER || Build.VERSION.SDK_INT >= 31 }.forEach { a ->
                 val on = ui.accent == a.name
+                // 48 dp touch area around a 34 dp swatch (accessibility minimum, v2.3).
                 Box(
-                    Modifier.size(34.dp).background(a.fill, CircleShape)
-                        .border(if (on) 3.dp else 1.dp, if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        .clickable { c.prefs.updateUi { it.copy(accent = a.name) } }
-                        .semantics { contentDescription = a.label; selected = on },
+                    Modifier.size(48.dp).clickable { c.prefs.updateUi { it.copy(accent = a.name) } }
+                        .semantics { contentDescription = a.label; selected = on; role = androidx.compose.ui.semantics.Role.RadioButton },
                     contentAlignment = Alignment.Center,
-                ) { if (a == Accent.WALLPAPER) Text("W", color = a.onFill, style = MaterialTheme.typography.labelMedium) }
+                ) {
+                    Box(
+                        Modifier.size(34.dp).background(a.fill, CircleShape)
+                            .border(if (on) 3.dp else 1.dp, if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { if (a == Accent.WALLPAPER) Text("W", color = a.onFill, style = MaterialTheme.typography.labelMedium) }
+                }
             }
         }
 

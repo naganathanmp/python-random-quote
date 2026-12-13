@@ -7,9 +7,36 @@ Bills are read on the phone (text recognition + an optional open-source AI model
 phone). Internet is used only to download that AI model once and, if you turn it on, to share a
 project with your team through your firm's own server.
 
-**Install:** copy `release/TA-Reimburse-v2.2.0.apk` to your phone, open it and allow
+**Install:** copy `release/TA-Reimburse-v2.3.0.apk` to your phone, open it and allow
 "Install unknown apps" for your file manager / browser when Android asks. Android 10 or newer.
-v2.2.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
+v2.3.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
+
+## What's new in 2.3.0 - built to international security standards
+
+Checked against OWASP MASVS v2, the OWASP Mobile Top 10 (2024), Android's quality requirements and
+WCAG 2.2. The full control-by-control mapping is in [docs/STANDARDS.md](docs/STANDARDS.md).
+
+**Privacy & security (new section in Settings)**
+- **App lock:** fingerprint, face or the phone's screen lock when the app opens and after 1 minute away. Android does the check; the app never sees it.
+- **Hide claims in recent apps** (on by default, Android 13+), plus an option to **block screenshots** and screen recording.
+- **Backup password:** manual and weekly backups can be encrypted (AES-256-GCM; key from your password with PBKDF2, 600,000 rounds). A changed, re-ordered or cut-off backup file is detected and refused.
+- **Delete all data on this phone:** signs out on the team server, then removes every claim, bill, setting and key.
+- **Official-copy check:** the app checks its own signature and warns if the copy wasn't signed by the publisher (useful because the app is installed from a link, not the Play Store).
+
+**Security fixes**
+- **Sign-in links:** a link is now accepted only for the sign-in this phone asked for in the last hour, and only for the same person. Before, another app or web page could open the app's link with someone else's sign-in and quietly switch the team account.
+- **System log:** release builds no longer write anything to it (logcat).
+- **Tapjacking:** taps passing through another app's overlay are ignored on Android 10 and 11 (newer versions block this themselves).
+
+**Accessibility**
+- Every control on the main screens now has a name a screen reader can say, and a touch area of at least 48 dp. Fixed: date fields, accent colours, the "More details" row, the bill thumbnail and the Scan / New claim buttons. An automated test keeps it that way.
+
+**Android platform**
+- Predictive back gesture enabled. Native libraries confirmed 16 KB-page compatible for Android 15 phones.
+
+**Checks on every push**
+- CodeQL security scanning (weekly too) and Dependabot library updates, in addition to the tests and lint.
+- 123 automated tests (11 new: encrypted backups, app lock, official-copy check, sign-in link guard, accessibility).
 
 ## What's new in 2.2.0 - faster, safer, steadier (from the technical assessment)
 

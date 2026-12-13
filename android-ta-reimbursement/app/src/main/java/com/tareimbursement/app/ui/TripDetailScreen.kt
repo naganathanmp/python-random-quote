@@ -1,5 +1,7 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.automirrored.outlined.Chat
 
@@ -188,6 +190,7 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
             if (t != null && !t.isArchived) androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = camera, icon = { Icon(Icons.Outlined.CameraAlt, null) },
                 text = { Text(if (batch.isNotEmpty()) "Scan (${batch.size})" else "Scan") },
+                modifier = Modifier.semantics { contentDescription = if (batch.isNotEmpty()) "Scan bill, ${batch.size} waiting" else "Scan bill" },
                 containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         },

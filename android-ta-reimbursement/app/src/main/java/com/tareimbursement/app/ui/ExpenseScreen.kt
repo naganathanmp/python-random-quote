@@ -1,5 +1,7 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 
 import androidx.compose.ui.input.pointer.pointerInput
@@ -429,7 +431,7 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
                 isError = tried && description.isBlank(),
                 supportingText = { Text(if (tried && description.isBlank()) "Remarks are mandatory - they appear in the Annexure and on the PDF" else "Shown in the Excel annexure and on top of this bill in the PDF") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth().clickable { moreOpen = !moreOpen }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { moreOpen = !moreOpen }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("More details" + (if (!moreOpen) listOf(vendor, billNo).filter { it.isNotBlank() }.joinToString(" · ").let { if (it.isBlank()) "" else ": $it" } else ""),
                     style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(if (moreOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
@@ -556,7 +558,7 @@ private fun AttachmentTile(a: AttachmentEntity, readOnly: Boolean, file: java.io
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.width(120.dp)) {
         Box {
-            Thumbnail(file, a.kindEnum, Modifier.size(120.dp, 150.dp).clickable(onClick = onOpen))
+            Thumbnail(file, a.kindEnum, Modifier.size(120.dp, 150.dp).clickable(onClickLabel = "Open", onClick = onOpen).semantics { contentDescription = "Bill file ${a.originalName}" })
             if (!readOnly) Box(Modifier.align(Alignment.TopEnd)) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Document options", tint = MaterialTheme.colorScheme.onSurface) }
                 DropdownMenu(menu, { menu = false }) {

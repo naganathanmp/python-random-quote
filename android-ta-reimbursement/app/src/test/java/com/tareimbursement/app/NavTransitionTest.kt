@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.click
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
@@ -90,8 +91,8 @@ class NavTransitionTest {
 
     @Test fun doubleTapOnAClaimOpensItOnce() {
         waitText("Nav Audit")
-        val card = rule.onNodeWithText("Nav Audit")
-        card.performClick(); card.performClick()
+        // Two taps 60 ms apart, sent as one gesture so the second lands before the screen changes.
+        rule.onNodeWithText("Nav Audit").performTouchInput { click(); advanceEventTime(60); click() }
         waitText("Expenses (2)")
         rule.waitForIdle()
         assertEquals("one claim screen on the stack: ${stack()}", 1, stack().count { it.startsWith("trip/") })

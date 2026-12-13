@@ -94,8 +94,10 @@ object AutoBackup {
         val c = ctx.container
         val tree = Uri.parse(c.prefs.ui.value.backupFolder)
         val dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        val name = PREFIX + LocalDate.now() + ".zip"
-        val file = DocumentsContract.createDocument(ctx.contentResolver, dir, "application/zip", name) ?: throw IllegalStateException("Can't write to the backup folder")
+        // A password-protected backup is not a ZIP any more, so it gets its own extension.
+        val locked = c.backup.protected
+        val name = PREFIX + LocalDate.now() + if (locked) ".tabackup" else ".zip"
+        val file = DocumentsContract.createDocument(ctx.contentResolver, dir, if (locked) "application/octet-stream" else "application/zip", name) ?: throw IllegalStateException("Can't write to the backup folder")
         c.backup.backup(file)
         c.prefs.updateUi { it.copy(lastAutoBackup = System.currentTimeMillis()) }
         pruneOld(ctx, tree)

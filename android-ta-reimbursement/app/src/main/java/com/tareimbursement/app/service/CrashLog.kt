@@ -54,7 +54,9 @@ object AppLog {
     fun exists(context: Context) = file(context).let { it.exists() && it.length() > 0 }
 
     fun w(where: String, note: String, error: Throwable? = null) {
-        try { android.util.Log.w("TaReimburse", "$where: $note", error) } catch (_: Throwable) { /* not available in plain unit tests */ }
+        // Release builds write nothing to the shared system log (logcat), which other tools can read
+        // over USB (MASVS-STORAGE-2); the private log file above is enough for error reports.
+        if (com.tareimbursement.app.BuildConfig.DEBUG) try { android.util.Log.w("TaReimburse", "$where: $note", error) } catch (_: Throwable) { /* not available in plain unit tests */ }
         val d = dir ?: return
         try {
             val f = File(d, "app-log.txt"); d.mkdirs()

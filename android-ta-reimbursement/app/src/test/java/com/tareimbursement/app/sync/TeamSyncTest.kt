@@ -46,9 +46,12 @@ class TeamSyncTest {
         val dir = File(ctx.filesDir, "phone-$name").apply { deleteRecursively(); mkdirs() }
         val repo = Repository(db, dir)
         var stored: Session? = null
+        var pending: String? = null
         val client = SupabaseClient({ ServerConfig(server.url("/").toString().trimEnd('/'), "anon-key-for-tests-0123456789") }, object : SessionStore {
             override fun load() = stored
             override fun save(s: Session?) { stored = s }
+            override fun loadPending() = pending
+            override fun savePending(v: String?) { pending = v }
         })
         val cursors = object : CursorStore {
             val m = mutableMapOf<String, String>()
@@ -169,7 +172,8 @@ class TeamSyncTest {
         val s1 = a.client.signInWithLink("https://proj.supabase.co/auth/v1/verify?token=pkce_abc123&type=magiclink&redirect_to=tareimburse://auth")
         assertEquals("asha@x.com", s1.email)
         try { a.client.signInWithLink("https://proj.supabase.co/auth/v1/verify?token=pkce_abc123&type=magiclink"); fail("reused link accepted") } catch (e: ApiException) { }
-        // 2. The app link the server redirects to after the link is tapped.
+        // 2. The app link the server redirects to after the link is tapped (a new request).
+        a.client.sendCode("asha@x.com")
         val uid = fake.users.getValue("asha@x.com").id
         val s2 = a.client.signInWithLink("tareimburse://auth#access_token=tok-$uid&expires_in=3600&refresh_token=ref-$uid&token_type=bearer&type=magiclink")
         assertEquals(uid, s2.userId); assertTrue(a.client.signedIn)
@@ -177,6 +181,28 @@ class TeamSyncTest {
         try { a.client.signInWithLink("tareimburse://auth#access_token=forged&refresh_token=x"); fail("forged token accepted") } catch (e: ApiException) { }
         // 4. Expired link message.
         try { a.client.signInWithLink("tareimburse://auth#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"); fail() } catch (e: ApiException) { assertTrue(e.message!!.contains("expired")) }
+    }
+
+    /** v2.3: a sign-in link this phone didn't ask for (or for someone else) is refused and nothing changes. */
+    @Test fun unrequestedSignInLinkIsRefused() {
+        val a = Phone("csrf", "Asha")
+        val b = Phone("csrf-b", "Mallory")
+        b.signIn("mallory@x.com")
+        val mUid = fake.users.getValue("mallory@x.com").id
+        val strangerLink = "tareimburse://auth#access_token=tok-$mUid&expires_in=3600&refresh_token=ref-$mUid&token_type=bearer"
+        // Nobody asked for a sign-in on Asha's phone.
+        try { a.client.signInWithLink(strangerLink); fail("unrequested link accepted") } catch (e: ApiException) { assertTrue(e.message!!.contains("wasn't requested")) }
+        assertFalse(a.client.signedIn)
+        // Asha asked for her own link; Mallory's link is still refused.
+        a.client.sendCode("asha@x.com")
+        try { a.client.signInWithLink(strangerLink); fail("other person's link accepted") } catch (e: ApiException) { assertTrue(e.message!!.contains("different person")) }
+        assertFalse(a.client.signedIn)
+        // Her own link then works once.
+        fake.users.getOrPut("asha@x.com") { FakeSupabase.User(java.util.UUID.randomUUID().toString(), "asha@x.com") }
+        val aUid = fake.users.getValue("asha@x.com").id
+        a.client.signInWithLink("tareimburse://auth#access_token=tok-$aUid&expires_in=3600&refresh_token=ref-$aUid")
+        assertTrue(a.client.signedIn)
+        try { a.client.signInWithLink("tareimburse://auth#access_token=tok-$aUid&expires_in=3600&refresh_token=ref-$aUid"); fail("second use accepted") } catch (e: ApiException) { }
     }
 
     @Test fun phoneNumbersAreNormalised() {
