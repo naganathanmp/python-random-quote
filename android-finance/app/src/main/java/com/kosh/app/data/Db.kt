@@ -1,5 +1,6 @@
 package com.kosh.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -13,10 +14,14 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Update
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.kosh.app.core.AssetKind
 import com.kosh.app.core.Category
 import com.kosh.app.core.Channel
 import com.kosh.app.core.Direction
+import com.kosh.app.core.ManualAsset
+import com.kosh.app.core.ManualKind
 import com.kosh.app.core.Side
 import com.kosh.app.core.Trade
 import com.kosh.app.core.TxnLite
@@ -46,8 +51,14 @@ data class TxnEntity(
     val autopay: Boolean = false,
     val foreign: Boolean = false,
     val balancePaise: Long? = null,
+    /** On a money-in entry: the spend it pays back (Fold's refund center), so that spend counts only your share. */
+    val refundOf: Long? = null,
+    /** Comma-separated labels, e.g. "goa trip, work". */
+    @ColumnInfo(defaultValue = "") val tags: String = "",
+    /** Left out of every total and chart (e.g. a one-off or someone else's payment). */
+    @ColumnInfo(defaultValue = "0") val excluded: Boolean = false,
 ) {
-    fun lite() = TxnLite(merchant, date, amountPaise, direction, category, autopay, chargeReason)
+    fun lite(amount: Long = amountPaise) = TxnLite(merchant, date, amount, direction, category, autopay, chargeReason, id, account)
 }
 
 enum class InstitutionType(val label: String) { BANK("Bank account"), CARD("Credit card"), BROKER("Broker / demat"), FUND("Mutual funds (CAS)"), OTHER("Other") }
@@ -64,6 +75,10 @@ data class InstitutionEntity(
     /** The statement password itself is in [com.kosh.app.service.SecretStore], never here. */
     val hasPassword: Boolean = false,
     val enabled: Boolean = true,
+    /** Card limit, for utilisation. */
+    val creditLimitPaise: Long? = null,
+    /** Bank account: alert when the balance drops below this. */
+    val lowBalancePaise: Long? = null,
 ) {
     fun matches(sender: String): Boolean = senders.split(',').map { it.trim().lowercase() }.filter { it.length >= 3 }.any { sender.lowercase().contains(it) }
 }
@@ -107,6 +122,18 @@ data class RuleEntity(@PrimaryKey val merchantKey: String, val category: Categor
 @Entity(tableName = "doc")
 data class DocEntity(@PrimaryKey val hash: String, val name: String, val kind: String, val importedOn: LocalDate, val rows: Int)
 
+/** A net-worth entry added by hand: FD, RD, PPF, EPF, NPS, gold, property, insurance, loan... */
+@Entity(tableName = "asset")
+data class AssetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String, val kind: ManualKind, val valuePaise: Long, val monthlyPaise: Long = 0,
+    val start: LocalDate? = null, val due: LocalDate? = null, val include: Boolean = true,
+    /** The due date a reminder was last sent for. */
+    val remindedFor: LocalDate? = null,
+) {
+    fun core() = ManualAsset(name, kind, valuePaise, monthlyPaise, start, due, include)
+}
+
 class Converters {
     @TypeConverter fun toDate(v: Long?): LocalDate? = v?.let(LocalDate::ofEpochDay)
     @TypeConverter fun fromDate(d: LocalDate?): Long? = d?.toEpochDay()
@@ -119,6 +146,7 @@ interface TxnDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(t: TxnEntity): Long
     @Update suspend fun update(t: TxnEntity)
     @Query("DELETE FROM txn WHERE id = :id") suspend fun delete(id: Long)
+    @Query("UPDATE txn SET refundOf = NULL WHERE refundOf = :id") suspend fun unlinkRefunds(id: Long)
     /** Same payment already captured from another source (SMS + e-mail + statement)? */
     @Query("SELECT COUNT(*) FROM txn WHERE date BETWEEN :from AND :to AND amountPaise = :amount AND direction = :dir AND source != :source AND (:account IS NULL OR account IS NULL OR account = :account)")
     suspend fun twins(from: LocalDate, to: LocalDate, amount: Long, dir: Direction, source: Source, account: String?): Int
@@ -159,13 +187,18 @@ interface MiscDao {
     @Query("SELECT * FROM rule") suspend fun rules(): List<RuleEntity>
     @Upsert suspend fun upsertRule(r: RuleEntity)
 
+    @Query("SELECT * FROM asset ORDER BY kind, name") fun assets(): Flow<List<AssetEntity>>
+    @Query("SELECT * FROM asset") suspend fun assetsNow(): List<AssetEntity>
+    @Upsert suspend fun upsertAsset(a: AssetEntity)
+    @Query("DELETE FROM asset WHERE id = :id") suspend fun deleteAsset(id: Long)
+
     @Query("SELECT COUNT(*) FROM doc WHERE hash = :hash") suspend fun docSeen(hash: String): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun addDoc(d: DocEntity)
 }
 
 @Database(
-    entities = [TxnEntity::class, InstitutionEntity::class, TradeEntity::class, HoldingEntity::class, BillEntity::class, BudgetEntity::class, RuleEntity::class, DocEntity::class, PriceEntity::class],
-    version = 1, exportSchema = true,
+    entities = [TxnEntity::class, InstitutionEntity::class, TradeEntity::class, HoldingEntity::class, BillEntity::class, BudgetEntity::class, RuleEntity::class, DocEntity::class, PriceEntity::class, AssetEntity::class],
+    version = 2, exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class KoshDb : RoomDatabase() {
@@ -173,5 +206,19 @@ abstract class KoshDb : RoomDatabase() {
     abstract fun invest(): InvestDao
     abstract fun misc(): MiscDao
 
-    companion object { const val NAME = "kosh.db" }
+    companion object {
+        const val NAME = "kosh.db"
+
+        /** v2: refund links, tags and exclusions on payments; card limit and low-balance alert; hand-added net-worth entries. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `txn` ADD COLUMN `refundOf` INTEGER")
+                db.execSQL("ALTER TABLE `txn` ADD COLUMN `tags` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `txn` ADD COLUMN `excluded` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `institution` ADD COLUMN `creditLimitPaise` INTEGER")
+                db.execSQL("ALTER TABLE `institution` ADD COLUMN `lowBalancePaise` INTEGER")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `asset` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, `valuePaise` INTEGER NOT NULL, `monthlyPaise` INTEGER NOT NULL, `start` INTEGER, `due` INTEGER, `include` INTEGER NOT NULL, `remindedFor` INTEGER)")
+            }
+        }
+    }
 }

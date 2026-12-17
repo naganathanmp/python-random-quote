@@ -18,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.kosh.app.MainActivity
 import com.kosh.app.container
+import com.kosh.app.core.ManualKind
 import com.kosh.app.core.Money
 import com.kosh.app.core.RecurringDetector
 import com.kosh.app.data.KoshDb
@@ -72,7 +73,22 @@ object Reminders {
                 c.repo.db.misc().upsertBill(b.copy(reminded = true))
             }
         }
-        RecurringDetector.detect(c.repo.txns.first().map { it.lite() }, today)
+        for (a in c.repo.db.misc().assetsNow()) {
+            val due = a.due ?: continue
+            if (a.remindedFor != due && !due.isBefore(today) && !due.isAfter(today.plusDays(7))) {
+                val what = if (a.kind == ManualKind.INSURANCE) "renewal" else if (a.kind.liability) "ends" else "matures"
+                notify(ctx, 50_000 + a.id.toInt(), "${a.name} $what on $due", if (a.kind == ManualKind.INSURANCE && a.monthlyPaise > 0) "Premium ${Money.fmt(a.monthlyPaise)}. Compare quotes before it auto-renews." else "Decide what to do with it before the date.")
+                c.repo.db.misc().upsertAsset(a.copy(remindedFor = due))
+            }
+        }
+        val txns = c.repo.txns.first()
+        for (inst in c.repo.db.misc().institutionsNow()) {
+            val limit = inst.lowBalancePaise ?: continue
+            val last = txns.filter { it.account == inst.last4 && it.balancePaise != null }.maxByOrNull { it.date } ?: continue
+            if (last.balancePaise!! < limit && c.prefs.firstTime("lowbal_${inst.id}", last.id))
+                notify(ctx, 60_000 + inst.id.toInt(), "Low balance: ${inst.name}", "Balance ${Money.fmt(last.balancePaise)} on ${last.date}, below your ${Money.fmt(limit)} alert. Top up before the next auto-debit.")
+        }
+        RecurringDetector.detect(txns.map { it.lite() }, today)
             .filter { it.active && it.autopay && it.nextDue == today.plusDays(2) }
             .forEach { notify(ctx, it.merchant.hashCode(), "Auto-debit in 2 days: ${it.merchant}", "${Money.fmt(it.lastAmountPaise)} expected on ${it.nextDue}. Keep enough balance to avoid a bounce charge.") }
     }
@@ -166,5 +182,5 @@ object Backup {
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 
-    const val KOSH_DB_VERSION = 1
+    const val KOSH_DB_VERSION = 2
 }

@@ -69,9 +69,8 @@ private enum class Filter(val label: String) { ALL("All"), SPENT("Spent"), RECEI
 private enum class Range(val label: String, val days: Long) { MONTH("30 days", 30), QUARTER("90 days", 90), YEAR("1 year", 365), ALL("All", 36500) }
 
 @Composable
-fun ActivityScreen(f: Finance, modifier: Modifier) {
+fun ActivityScreen(f: Finance, modifier: Modifier, query: String, onQuery: (String) -> Unit) {
     val ctx = LocalContext.current
-    var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var range by rememberSaveable { mutableStateOf(Range.QUARTER) }
     var open by remember { mutableStateOf<TxnEntity?>(null) }
@@ -81,7 +80,7 @@ fun ActivityScreen(f: Finance, modifier: Modifier) {
         val from = f.today.minusDays(range.days)
         f.txns.filter { t ->
             !t.date.isBefore(from) &&
-                (query.isBlank() || t.merchant.contains(query, true) || t.category.label.contains(query, true) || t.note.contains(query, true)) &&
+                (query.isBlank() || listOf(t.merchant, t.category.label, t.note, t.tags).any { it.contains(query.trim(), true) }) &&
                 when (filter) {
                     Filter.ALL -> true; Filter.SPENT -> t.direction == Direction.DEBIT; Filter.RECEIVED -> t.direction == Direction.CREDIT
                     Filter.CHARGES -> t.chargeReason != null; Filter.AUTOPAY -> t.autopay
@@ -92,13 +91,14 @@ fun ActivityScreen(f: Finance, modifier: Modifier) {
     Box(modifier.fillMaxSize()) {
         LazyColumn(Modifier.padding(horizontal = 16.dp)) {
             item {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search merchant, category or note") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true)
+                OutlinedTextField(query, { onQuery(it.take(60)) }, Modifier.fillMaxWidth(), placeholder = { Text("Search merchant, category, tag or note") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                     items(Filter.entries) { x -> FilterChip(x == filter, { filter = x }, { Text(x.label) }) }
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(Range.entries) { x -> FilterChip(x == range, { range = x }, { Text(x.label) }) } }
-                val out = shown.filter { it.direction == Direction.DEBIT && !it.category.isMovement }.sumOf { it.amountPaise }
-                val inn = shown.filter { it.direction == Direction.CREDIT && it.category.income }.sumOf { it.amountPaise }
+                val counted = shown.filter { !it.excluded && it.refundOf == null }
+                val out = counted.filter { it.direction == Direction.DEBIT && !it.category.isMovement }.sumOf { (it.amountPaise - (f.repaid[it.id] ?: 0)).coerceAtLeast(0) }
+                val inn = counted.filter { it.direction == Direction.CREDIT && it.category.income }.sumOf { it.amountPaise }
                 Text("${shown.size} entries · out ${money(out)} · in ${money(inn)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
                 if (shown.isEmpty()) Empty(if (f.txns.isEmpty()) "Nothing yet. Turn on e-mail, SMS or UPI app alerts in Settings, or import a statement with the button below." else "Nothing matches.")
             }
@@ -106,7 +106,7 @@ fun ActivityScreen(f: Finance, modifier: Modifier) {
                 item(key = "d$date") {
                     Text(if (date == f.today) "Today" else date.format(fmt), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp).semantics { heading() })
                 }
-                items(list, key = { it.id }) { t -> TxnRow(t) { open = t } }
+                items(list, key = { it.id }) { t -> TxnRow(t, f.repaid[t.id]) { open = t } }
             }
             item { Spacer(Modifier.height(96.dp)) }
         }
@@ -115,16 +115,20 @@ fun ActivityScreen(f: Finance, modifier: Modifier) {
             FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, contentDescription = "Add a cash expense or income") }
         }
     }
-    open?.let { t -> TxnSheet(t) { open = null } }
+    open?.let { t -> TxnSheet(t, f) { open = null } }
     if (adding) AddDialog { adding = false }
 }
 
 @Composable
-fun TxnRow(t: TxnEntity, onClick: () -> Unit) {
+fun TxnRow(t: TxnEntity, repaid: Long? = null, onClick: () -> Unit) {
     val credit = t.direction == Direction.CREDIT
     MoneyRow(
         title = t.merchant,
-        subtitle = listOfNotNull(t.category.label, t.channel.label, t.account?.let { "··$it" }, if (t.autopay) "Auto-debit" else null, t.chargeReason?.let { "⚠ Charge" }).joinToString(" · "),
+        subtitle = listOfNotNull(
+            t.category.label, t.channel.label, t.account?.let { "··$it" }, if (t.autopay) "Auto-debit" else null, t.chargeReason?.let { "⚠ Charge" },
+            repaid?.let { "your share ${money((t.amountPaise - it).coerceAtLeast(0))}" }, if (t.refundOf != null) "Repayment" else null,
+            if (t.excluded) "Not counted" else null, t.tags.ifBlank { null }?.let { "#" + it.replace(", ", " #") },
+        ).joinToString(" · "),
         amount = (if (credit) "+" else "−") + money(t.amountPaise),
         amountColor = if (credit) MaterialTheme.colorScheme.secondary else if (t.chargeReason != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         lead = { CategoryBadge(t.category) }, onClick = onClick,
@@ -146,13 +150,18 @@ fun CategoryPicker(value: Category, onPick: (Category) -> Unit, modifier: Modifi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TxnSheet(t: TxnEntity, onClose: () -> Unit) {
+private fun TxnSheet(t: TxnEntity, f: Finance, onClose: () -> Unit) {
     val repo = LocalContext.current.container.repo
     val scope = rememberCoroutineScope()
     var cat by remember { mutableStateOf(t.category) }
     var everywhere by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf(t.note) }
+    var tags by remember { mutableStateOf(t.tags) }
+    var excluded by remember { mutableStateOf(t.excluded) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var linking by remember { mutableStateOf(false) }
+    val repayments = f.txns.filter { it.refundOf == t.id }
+    val repaysFor = t.refundOf?.let { id -> f.txns.firstOrNull { it.id == id } }
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -170,6 +179,25 @@ private fun TxnSheet(t: TxnEntity, onClose: () -> Unit) {
                 Checkbox(everywhere, { everywhere = it }); Text("Use for every payment to ${t.merchant}", style = MaterialTheme.typography.bodyMedium)
             }
             OutlinedTextField(note, { note = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Note") })
+            OutlinedTextField(tags, { tags = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Tags (comma-separated, e.g. goa trip)") }, singleLine = true)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
+                Checkbox(excluded, { excluded = it }); Text("Don't count in totals and charts", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (t.direction == Direction.DEBIT) SectionCard("Refund center") {
+                Text("Friends paid you back, or got a partial refund? Link those payments so only your share counts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                repayments.forEach { r ->
+                    MoneyRow(r.merchant, "${r.date} · tap to unlink", "+" + money(r.amountPaise), MaterialTheme.colorScheme.secondary,
+                        onClick = { scope.launch { repo.update(r.copy(refundOf = null)) } })
+                }
+                if (repayments.isNotEmpty()) Text("Your share: ${money((t.amountPaise - repayments.sumOf { it.amountPaise }).coerceAtLeast(0))}", fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { linking = true }) { Text("Link a repayment") }
+            }
+            repaysFor?.let { p ->
+                SectionCard("Repayment") {
+                    Text("Pays back ${p.merchant} (${p.date}, ${money(p.amountPaise)}), so it isn't counted as income.", style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { scope.launch { repo.update(t.copy(refundOf = null)); onClose() } }) { Text("Unlink") }
+                }
+            }
             if (t.raw.isNotBlank()) Text("Original message: ${t.raw}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             listOfNotNull(t.account?.let { "Account ··$it" }, t.ref?.let { "Reference $it" }, t.balancePaise?.let { "Balance after: ${Money.fmt(it)}" }).forEach {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -180,12 +208,31 @@ private fun TxnSheet(t: TxnEntity, onClose: () -> Unit) {
                 androidx.compose.material3.Button(onClick = {
                     scope.launch {
                         if (cat != t.category) repo.setCategory(t, cat, everywhere)
-                        if (note != t.note) repo.update((repo.db.txns().get(t.id) ?: t).copy(note = note))
+                        if (note != t.note || tags != t.tags || excluded != t.excluded)
+                            repo.update((repo.db.txns().get(t.id) ?: t).copy(note = note, tags = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", "), excluded = excluded))
                         onClose()
                     }
                 }) { Text("Save") }
             }
         }
+    }
+    if (linking) {
+        // Money in after the spend, not yet linked elsewhere: the likely repayments.
+        val candidates = f.txns.filter { it.direction == Direction.CREDIT && it.refundOf == null && it.id != t.id && !it.date.isBefore(t.date) && !it.date.isAfter(t.date.plusDays(90)) && !it.category.isMovement }
+        AlertDialog(
+            onDismissRequest = { linking = false },
+            title = { Text("Which payment paid you back?") },
+            text = {
+                LazyColumn {
+                    if (candidates.isEmpty()) item { Empty("No money received in the 90 days after this payment.") }
+                    items(candidates, key = { it.id }) { r ->
+                        MoneyRow(r.merchant, "${r.date} · ${r.channel.label}", "+" + money(r.amountPaise), MaterialTheme.colorScheme.secondary,
+                            onClick = { scope.launch { repo.update(r.copy(refundOf = t.id)) }; linking = false })
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { linking = false }) { Text("Close") } },
+        )
     }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },

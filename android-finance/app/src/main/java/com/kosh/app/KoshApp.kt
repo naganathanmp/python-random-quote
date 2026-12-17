@@ -45,6 +45,7 @@ class AppContainer(ctx: Context) {
     val db: KoshDb by lazy {
         System.loadLibrary("sqlcipher")
         Room.databaseBuilder(ctx, KoshDb::class.java, KoshDb.NAME)
+            .addMigrations(KoshDb.MIGRATION_1_2)
             .openHelperFactory(SupportOpenHelperFactory(secrets.dbPassphrase().toByteArray(Charsets.UTF_8)))
             .build()
     }

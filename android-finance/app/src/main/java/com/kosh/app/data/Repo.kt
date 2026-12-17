@@ -24,6 +24,7 @@ class Repo(val db: KoshDb) {
     val institutions = db.misc().institutions()
     val bills = db.misc().bills()
     val budgets = db.misc().budgets()
+    val assets = db.misc().assets()
 
     private suspend fun rules() = db.misc().rules().associate { it.merchantKey to it.category }
 
@@ -68,7 +69,7 @@ class Repo(val db: KoshDb) {
     }
 
     suspend fun update(t: TxnEntity) = db.txns().update(t)
-    suspend fun delete(id: Long) = db.txns().delete(id)
+    suspend fun delete(id: Long) { db.txns().unlinkRefunds(id); db.txns().delete(id) }
 
     /** Changes a payment's category; with [everywhere], also every past and future payment to that merchant. */
     suspend fun setCategory(t: TxnEntity, cat: Category, everywhere: Boolean) {
@@ -151,6 +152,12 @@ class Prefs(context: Context) {
     var lastSyncNote: String get() = sp.getString("lastSyncNote", "")!!; set(v) { sp.edit().putString("lastSyncNote", v).apply() }
     var lastPricesDay: Long get() = sp.getLong("lastPricesDay", 0); set(v) { sp.edit().putLong("lastPricesDay", v).apply() }
     var smsScanned: Boolean get() = sp.getBoolean("smsScanned", false); set(v) { sp.edit().putBoolean("smsScanned", v).apply() }
+
+    /** True the first time [value] is seen under [key]; used so an alert fires once per event. */
+    fun firstTime(key: String, value: Long): Boolean {
+        if (sp.getLong("seen_$key", Long.MIN_VALUE) == value) return false
+        sp.edit().putLong("seen_$key", value).apply(); return true
+    }
 
     fun clear() { sp.edit().clear().commit(); _ui.value = UiPrefs() }
 }

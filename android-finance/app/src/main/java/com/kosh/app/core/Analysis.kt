@@ -14,6 +14,8 @@ data class TxnLite(
     val category: Category,
     val autopay: Boolean = false,
     val chargeReason: String? = null,
+    val id: Long = 0,
+    val account: String? = null,
 ) {
     val isSpend get() = direction == Direction.DEBIT && !category.isMovement
     val isIncome get() = direction == Direction.CREDIT && category.income && category != Category.REFUND
@@ -136,5 +138,26 @@ object Insights {
             if (avg > 200_000 && amt > avg * 3 / 2 && !cat.essential) out += Suggestion("${cat.label} is up ${(amt - avg) * 100 / avg}% this month", "${Money.fmt(amt)} so far against a 3-month average of ${Money.fmt(avg)}.")
         }
         return out.sortedByDescending { it.yearlySavingPaise }
+    }
+}
+
+/** Same merchant, same amount, charged twice within a day: often a double debit worth disputing (as CRED flags). */
+object Duplicates {
+    fun find(txns: List<TxnLite>): List<Pair<TxnLite, TxnLite>> =
+        txns.filter { it.isSpend && it.amountPaise >= 20_000 && it.merchant != "Unknown" }
+            .groupBy { TxnParser.merchantKey(it.merchant) to it.amountPaise }.values
+            .flatMap { same -> same.sortedBy { it.date }.zipWithNext().filter { (a, b) -> ChronoUnit.DAYS.between(a.date, b.date) <= 1 && a.account == b.account } }
+}
+
+/** One credit card's current cycle, like Fold's and CRED's card view. */
+data class CardCycle(val statementDate: LocalDate?, val unbilledPaise: Long, val byCategory: List<Pair<Category, Long>>)
+
+object Cards {
+    // shortcut: the statement date is taken as 20 days before the last due date (most Indian cards give 18–25 days); read it from the statement when the parser learns that line.
+    fun cycle(cardTxns: List<TxnLite>, lastDue: LocalDate?, today: LocalDate): CardCycle {
+        val from = lastDue?.minusDays(20) ?: today.withDayOfMonth(1)
+        val open = cardTxns.filter { it.direction == Direction.DEBIT && it.date.isAfter(from) }
+        val refunds = cardTxns.filter { it.direction == Direction.CREDIT && it.category != Category.CARD_PAYMENT && it.date.isAfter(from) }.sumOf { it.amountPaise }
+        return CardCycle(lastDue?.minusDays(20), (open.sumOf { it.amountPaise } - refunds).coerceAtLeast(0), Insights.byCategory(open))
     }
 }

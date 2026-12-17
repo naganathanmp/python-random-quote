@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,9 +40,7 @@ import java.time.YearMonth
 private enum class Span(val label: String, val months: Long) { MONTH("This month", 0), QUARTER("3 months", 2), YEAR("12 months", 11) }
 
 @Composable
-fun InsightsScreen(f: Finance, modifier: Modifier) {
-    val repo = LocalContext.current.container.repo
-    val scope = rememberCoroutineScope()
+fun InsightsScreen(f: Finance, modifier: Modifier, openActivity: (String) -> Unit) {
     var span by rememberSaveable { mutableStateOf(Span.MONTH) }
     var budgetFor by remember { mutableStateOf<Category?>(null) }
     val from = YearMonth.from(f.today).minusMonths(span.months).atDay(1)
@@ -75,21 +72,22 @@ fun InsightsScreen(f: Finance, modifier: Modifier) {
                 if (cats.isEmpty()) Empty("No spending in this period.")
                 else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { Donut(cats.take(8), money(total, short = true)) }
-                    Text("Tap a category to set a monthly budget.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Tap a category to see its payments; tap the amount to set a monthly budget.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     cats.forEach { (c, amt) ->
                         val limit = budgets[c]
                         MoneyRow(
                             c.label,
                             "${amt * 100 / total.coerceAtLeast(1)}% of spending" + (limit?.let { " · this month ${money(thisMonth[c] ?: 0)} of ${money(it)}" } ?: ""),
-                            money(amt), lead = { CategoryBadge(c) }, onClick = { budgetFor = c },
+                            money(amt), lead = { CategoryBadge(c) }, onClick = { openActivity(c.label) },
                         )
+                        TextButton(onClick = { budgetFor = c }) { Text(if (limit == null) "Set budget" else "Change budget") }
                         if (limit != null) BudgetBar(thisMonth[c] ?: 0, limit)
                     }
                 }
             }
         }
         if (merchants.isNotEmpty()) item {
-            SectionCard("Top merchants") { merchants.forEach { (m, a) -> MoneyRow(m, "", money(a)) } }
+            SectionCard("Top merchants") { merchants.forEach { (m, a) -> MoneyRow(m, "", money(a), onClick = { openActivity(m) }) } }
         }
         item {
             SectionCard("Subscriptions & auto-debits") {
@@ -115,19 +113,6 @@ fun InsightsScreen(f: Finance, modifier: Modifier) {
                 else {
                     Text("Total ${money(charges.sumOf { it.amountPaise })}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
                     charges.take(30).forEach { t -> MoneyRow(t.merchant, "${t.date} · ${t.chargeReason}", money(t.amountPaise), MaterialTheme.colorScheme.error) }
-                }
-            }
-        }
-        item {
-            SectionCard("Credit card bills") {
-                if (f.bills.isEmpty()) Empty("Bills appear when a card statement is read (e-mail or import).")
-                f.bills.take(12).forEach { b ->
-                    Row {
-                        Column(Modifier.weight(1f)) {
-                            MoneyRow(b.name, "Due ${b.dueDate}" + (b.minDuePaise?.let { " · min ${money(it)}" } ?: "") + if (b.paid) " · paid" else "", money(b.totalDuePaise))
-                        }
-                        if (!b.paid) AssistChip(onClick = { scope.launch { repo.db.misc().upsertBill(b.copy(paid = true)) } }, label = { Text("Mark paid") }, modifier = Modifier.padding(start = 8.dp, top = 10.dp))
-                    }
                 }
             }
         }

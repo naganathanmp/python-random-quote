@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.selection.toggleable
 import androidx.core.app.NotificationManagerCompat
 import com.kosh.app.container
+import com.kosh.app.core.Money
 import com.kosh.app.data.InstitutionEntity
 import com.kosh.app.data.InstitutionType
 import com.kosh.app.service.AppLock
@@ -321,6 +322,8 @@ private fun InstitutionDialog(start: InstitutionEntity, onClose: () -> Unit) {
     var type by remember { mutableStateOf(start.type) }
     var senders by remember { mutableStateOf(start.senders) }
     var last4 by remember { mutableStateOf(start.last4) }
+    var limit by remember { mutableStateOf(start.creditLimitPaise?.let { (it / 100).toString() }.orEmpty()) }
+    var lowBal by remember { mutableStateOf(start.lowBalancePaise?.let { (it / 100).toString() }.orEmpty()) }
     var pw by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
     var presetOpen by remember { mutableStateOf(false) }
@@ -343,6 +346,10 @@ private fun InstitutionDialog(start: InstitutionEntity, onClose: () -> Unit) {
                     OutlinedTextField(senders, { senders = it.take(300) }, label = { Text("Senders (e-mail domains, SMS IDs)") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(last4, { last4 = it.filter(Char::isDigit).take(4) }, label = { Text("Last 4 digits of account/card (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    if (type == InstitutionType.CARD) OutlinedTextField(limit, { limit = it.filter(Char::isDigit).take(9) }, label = { Text("Credit limit (₹, optional)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    if (type == InstitutionType.BANK) OutlinedTextField(lowBal, { lowBal = it.filter(Char::isDigit).take(9) }, label = { Text("Alert when balance falls below (₹, optional)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     SecretField(pw, { pw = it.take(64) }, if (start.hasPassword) "New statement password (leave empty to keep)" else "Statement PDF password")
                     if (hint.isNotBlank()) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (start.id != 0L) TextButton(onClick = { confirmDelete = true }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
@@ -352,10 +359,12 @@ private fun InstitutionDialog(start: InstitutionEntity, onClose: () -> Unit) {
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 c.appScope.launch {
-                    val id = c.repo.db.misc().upsertInstitution(start.copy(name = name.trim(), type = type, senders = senders.trim(), last4 = last4, hasPassword = start.hasPassword || pw.isNotEmpty()))
+                    val saved = start.copy(name = name.trim(), type = type, senders = senders.trim(), last4 = last4, hasPassword = start.hasPassword || pw.isNotEmpty(),
+                        creditLimitPaise = Money.paise(limit)?.takeIf { type == InstitutionType.CARD && it > 0 }, lowBalancePaise = Money.paise(lowBal)?.takeIf { type == InstitutionType.BANK && it > 0 })
+                    val id = c.repo.db.misc().upsertInstitution(saved)
                     val realId = if (start.id == 0L) id else start.id
                     if (pw.isNotEmpty() && !c.secrets.put(SecretStore.pdf(realId), pw)) {
-                        c.repo.db.misc().upsertInstitution(start.copy(id = realId, name = name.trim(), type = type, senders = senders.trim(), last4 = last4, hasPassword = false))
+                        c.repo.db.misc().upsertInstitution(saved.copy(id = realId, hasPassword = start.hasPassword))
                     }
                 }
                 onClose()

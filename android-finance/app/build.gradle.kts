@@ -50,6 +50,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    // Room migration tests read the exported schemas.
+    sourceSets { getByName("test").assets.srcDir("$projectDir/schemas") }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {

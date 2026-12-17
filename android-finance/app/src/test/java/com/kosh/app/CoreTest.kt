@@ -1,6 +1,10 @@
 package com.kosh.app
 
 import com.kosh.app.core.AssetKind
+import com.kosh.app.core.Cards
+import com.kosh.app.core.Duplicates
+import com.kosh.app.core.ManualAsset
+import com.kosh.app.core.ManualKind
 import com.kosh.app.core.CasParser
 import com.kosh.app.core.Categorizer
 import com.kosh.app.core.Category
@@ -175,5 +179,34 @@ class CoreTest {
         assertEquals(123_456_789L, Money.paise("12,34,567.89"))
         assertEquals("₹12.35 L", Money.short(123_456_789L))
         assertEquals(2025, Gains.fy(LocalDate.of(2026, 3, 31)))
+    }
+
+    @Test fun duplicateCharges() {
+        fun t(day: Int, amt: Long, m: String = "Amazon", acc: String? = "1234") = TxnLite(m, LocalDate.of(2026, 5, day), amt, Direction.DEBIT, Category.SHOPPING, account = acc)
+        val d = Duplicates.find(listOf(t(1, 99_900), t(2, 99_900), t(9, 99_900), t(3, 5_000), t(3, 5_000), t(4, 50_000, acc = "9999"), t(4, 50_000)))
+        assertEquals(1, d.size) // ₹999 twice in a day; ₹50 coffees and different cards are not flagged
+        assertEquals(LocalDate.of(2026, 5, 2), d.single().second.date)
+    }
+
+    @Test fun cardCycleAndManualAssets() {
+        val due = LocalDate.of(2026, 5, 20) // statement around 30 Apr
+        val txns = listOf(
+            TxnLite("Swiggy", LocalDate.of(2026, 4, 25), 50_000, Direction.DEBIT, Category.FOOD), // billed already
+            TxnLite("Swiggy", LocalDate.of(2026, 5, 3), 60_000, Direction.DEBIT, Category.FOOD),
+            TxnLite("Myntra", LocalDate.of(2026, 5, 4), 200_000, Direction.DEBIT, Category.SHOPPING),
+            TxnLite("Myntra", LocalDate.of(2026, 5, 6), 50_000, Direction.CREDIT, Category.REFUND),
+            TxnLite("Payment", LocalDate.of(2026, 5, 7), 500_000, Direction.CREDIT, Category.CARD_PAYMENT),
+        )
+        val c = Cards.cycle(txns, due, LocalDate.of(2026, 5, 10))
+        assertEquals(210_000L, c.unbilledPaise)
+        assertEquals(Category.SHOPPING, c.byCategory.first().first)
+
+        val today = LocalDate.of(2026, 6, 15)
+        val rd = ManualAsset("RD", ManualKind.RD, 100_000, monthlyPaise = 500_000, start = LocalDate.of(2026, 1, 5))
+        assertEquals(2_600_000L, rd.valueOn(today)) // 5 months of ₹5,000 on top of ₹1,000
+        val loan = ManualAsset("Car loan", ManualKind.LOAN, 10_000_000, monthlyPaise = 1_000_000, start = LocalDate.of(2026, 1, 1))
+        assertEquals(-5_000_000L, loan.netWorthPaise(today))
+        assertEquals(0L, loan.copy(include = false).netWorthPaise(today))
+        assertEquals(0L, ManualAsset("Health", ManualKind.INSURANCE, 50_000_000).netWorthPaise(today))
     }
 }

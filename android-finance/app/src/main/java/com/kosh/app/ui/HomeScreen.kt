@@ -76,16 +76,12 @@ fun HomeScreen(f: Finance, modifier: Modifier, openSettings: () -> Unit, goTo: (
             }
         }
         if (charges.isNotEmpty()) item {
-            Card(onClick = { goTo(Tab.INSIGHTS) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("${charges.size} fee${if (charges.size > 1) "s" else ""} or hidden charge${if (charges.size > 1) "s" else ""} in 30 days", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
-                        Text("${money(charges.sumOf { it.amountPaise })} · tap to see how to avoid them", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
-                    }
-                }
-            }
+            Alert("${charges.size} fee${if (charges.size > 1) "s" else ""} or hidden charge${if (charges.size > 1) "s" else ""} in 30 days",
+                "${money(charges.sumOf { it.amountPaise })} · tap to see how to avoid them") { goTo(Tab.INSIGHTS) }
+        }
+        if (f.duplicates.isNotEmpty()) item {
+            Alert("${f.duplicates.size} possible double charge${if (f.duplicates.size > 1) "s" else ""}",
+                "Same merchant and amount twice within a day · tap to check") { goTo(Tab.CARDS) }
         }
         if (upcoming.isNotEmpty()) item {
             SectionCard("Coming up in 14 days") {
@@ -127,7 +123,7 @@ fun HomeScreen(f: Finance, modifier: Modifier, openSettings: () -> Unit, goTo: (
 @Composable
 private fun NetWorthCard(f: Finance) {
     val bank = f.balances.values.sum()
-    val net = bank + f.portfolioPaise - f.bills.filter { !it.paid }.sumOf { it.totalDuePaise }
+    val net = f.netWorthPaise
     val pnl = f.portfolioPaise - f.investedPaise
     Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
         Column(
@@ -147,6 +143,27 @@ private fun NetWorthCard(f: Finance) {
                     Text(money(bank, short = true), color = Color.White, style = MaterialTheme.typography.titleMedium.merge(Num))
                     Text("${f.balances.size} account${if (f.balances.size == 1) "" else "s"}", color = Color(0xFFDCE6FF), style = MaterialTheme.typography.labelMedium)
                 }
+            }
+            if (f.manualPaise != 0L || f.cardDuePaise > 0) Text(
+                listOfNotNull(
+                    if (f.manualPaise != 0L) "Other assets & loans ${money(f.manualPaise, short = true)}" else null,
+                    if (f.cardDuePaise > 0) "card dues −${money(f.cardDuePaise, short = true)}" else null,
+                ).joinToString(" · "),
+                color = Color(0xFFDCE6FF), style = MaterialTheme.typography.labelMedium.merge(Num), modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Alert(title: String, sub: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
     }
