@@ -9,9 +9,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** A phone on v1 keeps every payment when updated to v2 (refund links, tags, net-worth entries). */
 @RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class) // the real app schedules WorkManager on start
 class MigrationTest {
     @get:Rule val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), KoshDb::class.java)
 
