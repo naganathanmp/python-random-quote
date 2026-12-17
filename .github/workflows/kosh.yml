@@ -1,0 +1,39 @@
+# Runs the Kosh unit tests and lint on every push and pull request.
+# No signing keys are used here: the release APK is built and signed locally.
+name: Kosh tests
+
+on:
+  push:
+    paths: ["android-finance/**", ".github/workflows/kosh.yml"]
+  pull_request:
+    paths: ["android-finance/**", ".github/workflows/kosh.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: android-finance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit and UI tests (Robolectric)
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+      - name: Lint
+        run: ./gradlew --no-daemon :app:lintDebug
+      - name: Keep test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            android-finance/app/build/reports
+            android-finance/app/build/test-results
