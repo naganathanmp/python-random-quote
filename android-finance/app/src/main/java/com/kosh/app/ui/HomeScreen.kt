@@ -76,7 +76,7 @@ fun HomeScreen(f: Finance, modifier: Modifier, openSettings: () -> Unit, goTo: (
             }
         }
         if (charges.isNotEmpty()) item {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), onClick = { goTo(Tab.INSIGHTS) }) {
+            Card(onClick = { goTo(Tab.INSIGHTS) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                     Spacer(Modifier.width(12.dp))
