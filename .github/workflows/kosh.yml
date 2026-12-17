@@ -37,3 +37,32 @@ jobs:
           path: |
             android-finance/app/build/reports
             android-finance/app/build/test-results
+
+  # Test APK for phones: a GitHub pre-release with a fixed download link.
+  # shortcut: signed with the runner's throwaway debug key, so each new build must be installed fresh (uninstall first); use a real release key for daily use.
+  apk:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: android-finance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release APK (R8 on)
+        run: ./gradlew --no-daemon :app:assembleRelease && cp app/build/outputs/apk/release/app-release.apk Kosh-test.apk
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete kosh-test --yes --cleanup-tag 2>/dev/null || true
+          gh release create kosh-test Kosh-test.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Kosh test build" --notes "Test build from ${GITHUB_SHA::7}. Uninstall the previous test build before installing this one."
