@@ -25,10 +25,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Room schema (to commit)
+        run: ./gradlew --no-daemon :app:kspDebugKotlin && cat app/schemas/com.kosh.app.data.KoshDb/2.json
       - name: Unit and UI tests (Robolectric)
         run: ./gradlew --no-daemon :app:testDebugUnitTest
-      - name: Room schema (to commit)
-        run: cat app/schemas/com.kosh.app.data.KoshDb/*.json
       - name: Lint
         run: ./gradlew --no-daemon :app:lintDebug
       - name: Keep test and lint reports
