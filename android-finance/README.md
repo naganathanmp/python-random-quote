@@ -8,14 +8,18 @@ Kosh tracks spending, subscriptions, card bills, UPI payments and investments. I
 |---|---|
 | Capture | Gmail/Outlook/Yahoo/Zoho/iCloud via IMAP and an app password (read-only), bank SMS, UPI app notifications (GPay, PhonePe, Paytm, BHIM, CRED), and PDF/CSV statements shared or picked from Files. The same payment seen in SMS and e-mail is stored once. |
 | Statements | Password-protected PDFs open by themselves. Save each bank, card or broker's password once in Settings → Banks, cards & brokers. |
-| Spending | Auto categories with "apply to all from this merchant" rules, search and filters, cash entries, notes, and monthly budgets. |
+| Spending | Auto categories with "apply to all from this merchant" rules, search (merchant, category, tag, note) with totals, tags, "don't count" for one-offs, cash entries, notes, and monthly budgets. Tap a category or merchant in Insights to see its payments. |
+| Refund center | Paid for friends or got a partial refund? Link the money you got back to the spend, and only your share counts (as in Fold). |
 | Analysis | Spending by category, top merchants, 6-month trend, month vs last month, and "Ways to save" (delivery apps, overlapping OTT, price rises, annual fees, ATM use, small-spend leaks, category spikes). |
 | Recurring | Subscriptions, EMIs and auto-debits are detected from payment history, with yearly cost, price-rise alerts and reminders before an auto-debit. |
 | Hidden charges | Flags late fees, GST on fees, forex markup, SMS/ATM/annual/processing charges, cash-advance interest and similar. |
-| Card bills | Read from card statements: total due, minimum due and due date. Reminders 3 days ahead, plus "Mark paid". |
+| Cards tab | Every card side by side: due or overdue, minimum, unbilled spends this cycle, limit used (warns above 30%), and this cycle's spending by category. Reminders 3 days before the due date. |
+| Double charges | Flags the same merchant charging the same amount twice within a day, with how to dispute it (as in CRED). |
+| Alerts | Low-balance alert per bank account; renewal and maturity reminders for insurance, FDs and loans. |
 | Investments | Mutual funds and demat holdings from CAS (CAMS/KFintech, NSDL/CDSL), broker tradebook CSVs and contract notes. Shows holdings, exited positions, FIFO capital gains (short and long term) by financial year, an indicative tax figure, dividends and XIRR. |
 | Prices | Optional daily NAVs from AMFI and NSE prices from Yahoo Finance. Only scheme ISINs and symbols are used; no amounts or holdings are sent. |
-| Dashboard | Net worth (bank balances + portfolio), this month's spent/earned/saved, upcoming payments, and hidden-charge alerts. |
+| Net worth | Bank balances + portfolio + hand-added FD, RD, PPF, EPF, NPS, gold, property and cash, minus loans and card dues. RD/PPF/EPF/NPS grow by the monthly amount and loans shrink by it; a loan can be left out. Insurance policies are tracked with cover, premium and renewal date. |
+| Dashboard | Net worth, this month's spent/earned/saved, upcoming payments, and alerts for hidden or double charges. |
 
 ### Ideas taken from other apps (Play Store review)
 
@@ -23,6 +27,8 @@ Kosh tracks spending, subscriptions, card bills, UPI payments and investments. I
 - From Fold: credit-card e-mail alerts.
 - From Kedil and Monavio: statement import.
 - From INDmoney and ET Money: spend and investments in one app.
+- From Fold: Cards tab, refund center, tags, exclude from totals, manual net-worth entries (FD/RD/PPF/EPF/NPS/loans with "leave out of net worth"), insurance tracker, balance alerts, search totals.
+- From CRED: hidden-charge and duplicate-spend detection, per-card "smart statement" breakdown, due reminders, credit limit use.
 - Kosh keeps all processing on the phone (like mMoney). It avoids the cloud sync and Account Aggregator data sharing the others use.
 
 ## Set-up (5 minutes, once)

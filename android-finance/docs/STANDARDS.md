@@ -57,7 +57,8 @@ The assessment is based on the source code and unit tests. Not yet done: an inde
 | Edge-to-edge and predictive back | ✅ | `enableEdgeToEdge()`, `enableOnBackInvokedCallback`, `BackHandler` |
 | Permissions asked only when needed | ✅ | SMS, notification access and POST_NOTIFICATIONS are requested only when the user turns on that feature. |
 | Background work | ✅ | WorkManager hourly sync, only when the network is available. No foreground service. |
-| Tests and CI | ✅ | Parser, categoriser, recurring-payment, gains and XIRR tests, plus lint, on every push (`.github/workflows/kosh.yml`). |
+| Tests and CI | ✅ | Parser, categoriser, recurring-payment, duplicate-charge, card-cycle, net-worth, gains and XIRR tests, plus lint, on every push (`.github/workflows/kosh.yml`). |
+| Updates keep data | ✅ | Room schemas are committed (`app/schemas`) and each version step has a tested migration (`MigrationTest`). |
 | Play Store SMS policy | 🟡 | READ_SMS is restricted on Play. Kosh is sideloaded; a Play build would drop SMS and rely on e-mail and notifications. |
 
 ## 4. Accessibility (WCAG 2.2 AA)
