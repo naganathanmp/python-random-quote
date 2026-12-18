@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full build only: SMS and UPI-app notification capture. Play Protect blocks these on browser installs
+     in India, so this build is installed with ADB from a computer (README). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Bank and card SMS alerts, read on the phone only. Asked for only when the person turns SMS on. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
+    <application>
+        <!-- Only the system can deliver SMS here (BROADCAST_SMS is a system permission). -->
+        <receiver
+            android:name=".service.SmsSource$Receiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- UPI app payment notifications. Only the system can bind (BIND_NOTIFICATION_LISTENER_SERVICE),
+             and only after the person allows it in Android Settings. -->
+        <service
+            android:name=".service.UpiListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
