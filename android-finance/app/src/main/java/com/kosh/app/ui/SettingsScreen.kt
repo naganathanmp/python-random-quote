@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.selection.toggleable
 import androidx.core.app.NotificationManagerCompat
+import com.kosh.app.BuildConfig
 import com.kosh.app.container
 import com.kosh.app.core.Money
 import com.kosh.app.data.InstitutionEntity
@@ -151,6 +152,11 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                     TextButton(onClick = { mailDialog = true }) { Text(if (user == null) "Set up e-mail" else "Change e-mail account") }
                     HorizontalDivider()
+                    if (!BuildConfig.SMS_CAPTURE) Text(
+                        "SMS and UPI-app capture aren't in this build: Android blocks apps that read SMS or notifications when they're installed from a browser. " +
+                            "E-mail alerts and statements cover most payments. To add them, install the Full build from a computer (see the README).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp),
+                    ) else {
                     SwitchRow("Bank & card SMS", "Reads only messages from bank sender IDs (like VM-HDFCBK). Personal messages are skipped.", ui.smsOn) { on ->
                         if (on) smsPerm.launch(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)) else c.prefs.update { it.copy(smsOn = false) }
                     }
@@ -158,6 +164,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     SwitchRow("UPI app notifications", if (listenerOn) "Reading payment notifications from GPay, PhonePe, Paytm, BHIM, CRED." else "Needs notification access in Android settings. Only UPI apps' notifications are read.", ui.notificationsOn && listenerOn) { on ->
                         c.prefs.update { it.copy(notificationsOn = on) }
                         if (on && !listenerOn) ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }
                     }
                 }
             }

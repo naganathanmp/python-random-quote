@@ -36,5 +36,5 @@ jobs:
         run: ./gradlew --no-daemon :app:compileDebugKotlin
       - name: Build Kosh
         working-directory: android-finance
-        run: ./gradlew --no-daemon :app:compileDebugKotlin
+        run: ./gradlew --no-daemon :app:compileStandardDebugKotlin
       - uses: github/codeql-action/analyze@v3

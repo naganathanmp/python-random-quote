@@ -26,9 +26,9 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit and UI tests (Robolectric)
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :app:testStandardDebugUnitTest
       - name: Lint
-        run: ./gradlew --no-daemon :app:lintDebug
+        run: ./gradlew --no-daemon :app:lintStandardDebug :app:lintFullDebug
       - name: Keep test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -58,11 +58,11 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Build release APK (R8 on)
-        run: ./gradlew --no-daemon :app:assembleRelease && cp app/build/outputs/apk/release/app-release.apk Kosh-test.apk
+        run: ./gradlew --no-daemon :app:assembleStandardRelease :app:assembleFullRelease && cp app/build/outputs/apk/standard/release/app-standard-release.apk Kosh-test.apk && cp app/build/outputs/apk/full/release/app-full-release.apk Kosh-full-adb.apk
       - name: Publish pre-release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete kosh-test --yes --cleanup-tag 2>/dev/null || true
-          gh release create kosh-test Kosh-test.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Kosh test build" --notes "Test build from ${GITHUB_SHA::7}. Uninstall the previous test build before installing this one."
+          gh release create kosh-test Kosh-test.apk Kosh-full-adb.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Kosh test build" --notes "Test build from ${GITHUB_SHA::7}. Kosh-test.apk installs from the phone (no SMS/UPI-notification capture). Kosh-full-adb.apk adds them; install it from a computer with adb install, because Play Protect blocks it on browser installs. Uninstall the previous test build first."

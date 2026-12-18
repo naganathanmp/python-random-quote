@@ -31,10 +31,21 @@ Kosh tracks spending, subscriptions, card bills, UPI payments and investments. I
 - From CRED: hidden-charge and duplicate-spend detection, per-card "smart statement" breakdown, due reminders, credit limit use.
 - Kosh keeps all processing on the phone (like mMoney). It avoids the cloud sync and Account Aggregator data sharing the others use.
 
+## Two builds
+
+Google Play Protect in India blocks any app installed from a browser or file manager if it can read SMS or notifications. So Kosh comes in two builds from the same code:
+
+| Build | Captures | How to install |
+|---|---|---|
+| **Standard** (`Kosh-test.apk`) | E-mail alerts and statements, imported files, investments, everything else | Open the download link on the phone and install. |
+| **Full** (`Kosh-full-adb.apk`) | Standard plus bank SMS and UPI-app notifications | From a computer: turn on USB debugging (Settings → About phone → tap Build number 7 times, then Developer options → USB debugging), connect the phone, and run `adb install -r Kosh-full-adb.apk`. Play Protect doesn't block ADB installs. |
+
+Both use the same app id. Full can be installed over Standard (from the same release) without losing data.
+
 ## Set-up (5 minutes, once)
 
 1. **E-mail.** In your Google Account, turn on 2-Step Verification, then go to Security → App passwords and create one. In Kosh, open Settings → Set up e-mail and enter your address and the 16-character password. The first sync reads the last 6 months.
-2. **SMS and UPI notifications.** Settings → turn both on and allow them in Android.
+2. **SMS and UPI notifications (Full build).** Settings → turn both on and allow them in Android.
 3. **Statement passwords.** Settings → Banks, cards & brokers → Add → pick a preset (HDFC, ICICI, SBI, Axis, Kotak, SBI Card, Amex, Zerodha, Groww, Upstox, CAMS, KFintech, NSDL, CDSL) and enter the PDF password. Under "Other passwords to try", add your PAN in capitals; it opens most CAS files and contract notes.
 4. **CAS.** Request a detailed CAS from CAMS or KFintech by e-mail every month. Kosh picks it up from your inbox.
 
@@ -43,8 +54,8 @@ After that, sync runs every hour in the background whenever the phone is online.
 ## Build
 
 ```
-./gradlew :app:testDebugUnitTest :app:lintDebug   # tests + lint (CI does the same)
-./gradlew :app:assembleRelease                    # needs keystore.properties, as in TA Reimburse
+./gradlew :app:testStandardDebugUnitTest :app:lintStandardDebug   # tests + lint (CI does the same)
+./gradlew :app:assembleStandardRelease :app:assembleFullRelease  # needs keystore.properties, as in TA Reimburse
 ```
 
 Requirements: JDK 17 and Android SDK 35. Supported devices: Android 10 and later, arm64 or armv7.

@@ -8,11 +8,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <!-- Bank and card SMS alerts, read on the phone only. Asked for only when the person turns SMS on. -->
-    <uses-permission android:name="android.permission.READ_SMS" />
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
-
-    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- SMS and notification capture live in the "full" flavour (src/full/AndroidManifest.xml). -->
 
     <application
         android:name=".KoshApp"
@@ -45,27 +41,5 @@
                 <data android:mimeType="text/comma-separated-values" />
             </intent-filter>
         </activity>
-
-        <!-- Only the system can deliver SMS here (BROADCAST_SMS is a system permission). -->
-        <receiver
-            android:name=".service.SmsSource$Receiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
-
-        <!-- UPI app payment notifications. Only the system can bind (BIND_NOTIFICATION_LISTENER_SERVICE),
-             and only after the person allows it in Android Settings. -->
-        <service
-            android:name=".service.UpiListener"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
     </application>
 </manifest>

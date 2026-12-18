@@ -25,6 +25,14 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // Android (Play Protect, India) blocks browser-installed apps that read SMS or notifications.
+    // "standard" leaves those out and installs from a link; "full" adds them and is installed over ADB.
+    flavorDimensions += "capture"
+    productFlavors {
+        create("standard") { dimension = "capture"; buildConfigField("boolean", "SMS_CAPTURE", "false") }
+        create("full") { dimension = "capture"; buildConfigField("boolean", "SMS_CAPTURE", "true") }
+    }
+
     signingConfigs {
         if (keystoreProps.getProperty("storeFile") != null) {
             create("release") {
