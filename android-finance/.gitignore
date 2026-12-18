@@ -9,3 +9,5 @@ keystore.properties
 *.iml
 captures/
 .kotlin/
+*.p12
+KOSH_KEYSTORE-secret.txt

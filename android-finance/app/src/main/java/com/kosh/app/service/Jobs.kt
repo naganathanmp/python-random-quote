@@ -36,6 +36,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val notes = mutableListOf<String>()
         if (ui.mailOn) notes += try { MailSync(applicationContext).run() } catch (e: AuthenticationFailedException) {
             "E-mail sign-in refused: check the app password in Settings"
+        } catch (e: IllegalStateException) { e.message ?: "E-mail not set up"
         } catch (e: Exception) { AppLog.w("mail", "sync failed", e); "E-mail not reached (${e.javaClass.simpleName}); will retry" }
         val today = LocalDate.now().toEpochDay()
         if (ui.livePrices && (c.prefs.lastPricesDay != today || inputData.getBoolean("force", false))) {

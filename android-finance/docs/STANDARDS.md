@@ -9,11 +9,11 @@ The assessment is based on the source code and unit tests. Not yet done: an inde
 
 | Control | Status | How Kosh meets it |
 |---|---|---|
-| MASVS-STORAGE-1: sensitive data stored securely | ✅ | All transactions, holdings and statement data are kept in a **SQLCipher database (AES-256)**. Its 256-bit random key is sealed by an Android Keystore AES-256-GCM key, held in StrongBox where the phone has it (`service/Security.kt` `KeystoreCipher`, `KoshApp.kt`). Statement PDF passwords and the mail app password are Keystore-encrypted (`SecretStore`). Statement PDFs are parsed in memory and never written to disk; only their SHA-256 is kept (`DocEntity`). |
+| MASVS-STORAGE-1: sensitive data stored securely | ✅ | All transactions, holdings and statement data are kept in a **SQLCipher database (AES-256)**. Its 256-bit random key is sealed by an Android Keystore AES-256-GCM key, held in StrongBox where the phone has it (`service/Security.kt` `KeystoreCipher`, `KoshApp.kt`). Statement PDF passwords and the mail app password are Keystore-encrypted (`SecretStore`). Gmail tokens are held by Google Play services, never by Kosh. Statement PDFs are parsed in memory and never written to disk; only their SHA-256 is kept (`DocEntity`). |
 | MASVS-STORAGE-2: no leaks via logs, backups or screenshots | ✅ | `allowBackup=false`, and `data_extraction_rules.xml` excludes everything from cloud backup and device transfer. Release builds strip Log calls (`proguard-rules.pro`). The private error log records only exception class names (`AppLog`). Screenshots are blocked and recents previews hidden by default (`WindowSecurity`). A "Hide amounts" mode is available. Reminders are `VISIBILITY_PRIVATE` with a neutral public version (`Reminders`). |
 | MASVS-CRYPTO-1: strong, current cryptography | ✅ | SQLCipher 4 defaults (AES-256, HMAC-SHA512 page authentication, PBKDF2-HMAC-SHA512 key derivation), Keystore AES-256-GCM with random IVs, SHA-256 for de-duplication. No home-made cryptography. |
 | MASVS-CRYPTO-2: keys managed securely | ✅ | Keystore keys can't be exported. The backup key comes from the user's password (at least 10 characters) and is never stored. "Delete all" destroys the Keystore key too (`Backup.wipe`). |
-| MASVS-AUTH-1: secure remote authentication | ✅ | IMAPS with an app password and server identity checking. The inbox is opened **read-only**, so Kosh can't send, move or delete mail. Kosh has no server of its own. |
+| MASVS-AUTH-1: secure remote authentication | ✅ | Gmail: Google sign-in (Play services `AuthorizationClient`) with only the `gmail.readonly` scope, the least privilege that reads mail; no client secret or ID ships in the app (Google matches package + signing SHA-1). Other providers: IMAPS with an app password and server identity checking, inbox opened **read-only**. Kosh can't send, move or delete mail and has no server of its own (`service/Gmail.kt`, `service/Ingest.kt`). |
 | MASVS-AUTH-2: local authentication | ✅ | App lock is **on by default**: BiometricPrompt (strong biometric or screen lock) after 60 s away. Content is hidden from screen readers while locked (`AppLock`, `MainActivity`). |
 | MASVS-AUTH-3: step-up for sensitive actions | ✅ | Restore needs the backup password. Delete all needs "DELETE" typed. Saved passwords are never shown again. |
 | MASVS-NETWORK-1: secure traffic | ✅ | HTTPS/IMAPS only. Cleartext is disabled and only system CAs are trusted (`network_security_config.xml`). |
@@ -37,7 +37,7 @@ The assessment is based on the source code and unit tests. Not yet done: an inde
 
 | Risk | Status | Notes |
 |---|---|---|
-| M1 Improper credential usage | ✅ | No keys in the app. The mail app password is Keystore-encrypted and sent only to the user's IMAPS host. |
+| M1 Improper credential usage | ✅ | No keys in the app; the release signing key lives only in a CI secret. The mail app password is Keystore-encrypted and sent only to the user's IMAPS host. |
 | M2 Supply chain | ✅ | Dependabot and CodeQL. Libraries come from Google and Maven Central only. |
 | M3 Insecure authentication | ✅ | No backend. Local biometric lock on by default. |
 | M4 Input/output validation | ✅ | See MASVS-CODE-4. |

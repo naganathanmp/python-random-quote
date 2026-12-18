@@ -57,6 +57,18 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      # A fixed key keeps the signing SHA-1 stable (Google sign-in matches it) and lets updates install over the old app.
+      # shortcut: the store password is not secret; the keystore itself is the secret. Rotate both if the secret ever leaks.
+      - name: Release signing key
+        env:
+          KOSH_KEYSTORE: ${{ secrets.KOSH_KEYSTORE }}
+        run: |
+          if [ -n "$KOSH_KEYSTORE" ]; then
+            echo "$KOSH_KEYSTORE" | base64 -d > kosh-release.p12
+            printf 'storeFile=kosh-release.p12\nstorePassword=kosh-release\nkeyAlias=kosh\nkeyPassword=kosh-release\n' > keystore.properties
+          else
+            echo "::warning::KOSH_KEYSTORE secret not set: throwaway key, so Google sign-in will not work"
+          fi
       - name: Build release APK (R8 on)
         run: ./gradlew --no-daemon :app:assembleStandardRelease :app:assembleFullRelease && cp app/build/outputs/apk/standard/release/app-standard-release.apk Kosh-test.apk && cp app/build/outputs/apk/full/release/app-full-release.apk Kosh-full-adb.apk
       - name: Publish pre-release
@@ -64,5 +76,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete kosh-test --yes --cleanup-tag 2>/dev/null || true
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs Kosh-test.apk | grep -i "SHA-1"
           gh release create kosh-test Kosh-test.apk Kosh-full-adb.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Kosh test build" --notes "Test build from ${GITHUB_SHA::7}. Kosh-test.apk installs from the phone (no SMS/UPI-notification capture). Kosh-full-adb.apk adds them; install it from a computer with adb install, because Play Protect blocks it on browser installs. Uninstall the previous test build first."
+            --title "Kosh test build" --notes "Test build from ${GITHUB_SHA::7}. Kosh-test.apk installs from the phone (no SMS/UPI-notification capture). Kosh-full-adb.apk adds them; install it from a computer with adb install, because Play Protect blocks it on browser installs. Signed with the fixed Kosh key: later builds install over this one and keep your data."

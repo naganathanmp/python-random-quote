@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,9 +63,12 @@ import com.kosh.app.container
 import com.kosh.app.core.Money
 import com.kosh.app.data.InstitutionEntity
 import com.kosh.app.data.InstitutionType
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
 import com.kosh.app.service.AppLock
 import com.kosh.app.service.AppLog
 import com.kosh.app.service.Backup
+import com.kosh.app.service.Gmail
 import com.kosh.app.service.Integrity
 import com.kosh.app.service.MailSync
 import com.kosh.app.service.SecretStore
@@ -72,6 +76,7 @@ import com.kosh.app.service.SmsSource
 import com.kosh.app.service.SyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -147,7 +152,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             item {
                 SectionCard("Where your data comes from") {
                     val user = c.secrets.get(SecretStore.MAIL_USER)
-                    SwitchRow("E-mail alerts & statements", if (user != null) "$user · ${c.prefs.mailHost}" else "Not set up. Reads bank alerts and opens statement PDFs automatically.", ui.mailOn) { on ->
+                    SwitchRow("E-mail alerts & statements", if (user != null) "$user · " + (if (c.prefs.mailMode == Gmail.MODE) "Gmail (Google sign-in)" else c.prefs.mailHost) else "Not set up. Reads bank alerts and opens statement PDFs automatically.", ui.mailOn) { on ->
                         if (on && user == null) mailDialog = true else c.prefs.update { it.copy(mailOn = on) }
                     }
                     TextButton(onClick = { mailDialog = true }) { Text(if (user == null) "Set up e-mail" else "Change e-mail account") }
@@ -271,49 +276,94 @@ private fun SecretField(value: String, onChange: (String) -> Unit, label: String
 private fun MailDialog(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
-    var host by remember { mutableStateOf(c.prefs.mailHost) }
+    var host by remember { mutableStateOf(c.prefs.mailHost.takeIf { it != "imap.gmail.com" } ?: HOSTS[1].second) }
     var user by remember { mutableStateOf(c.secrets.get(SecretStore.MAIL_USER).orEmpty()) }
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
+    fun done(msg: String) { busy = false; result = msg }
+
+    // Google sign-in: store only the address; the token stays with Play services. The first sync runs in the background.
+    fun gmailGranted(token: String) = c.appScope.launch {
+        val msg = try {
+            val email = Gmail.email(token)
+            if (c.prefs.mailMode != Gmail.MODE || c.secrets.get(SecretStore.MAIL_USER) != email) c.prefs.gmailAfterSec = 0
+            c.secrets.put(SecretStore.MAIL_USER, email); c.secrets.put(SecretStore.MAIL_PASS, null)
+            c.prefs.mailMode = Gmail.MODE
+            c.prefs.update { it.copy(mailOn = true) }
+            SyncWorker.now(ctx)
+            "Connected $email. Kosh is reading the last 6 months in the background; see Home for progress."
+        } catch (e: Exception) { AppLog.w("mail", "gmail profile failed", e); "Couldn't reach Gmail (${e.message ?: e.javaClass.simpleName})." }
+        withContext(Dispatchers.Main) { done(msg) }
+    }
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        val token = runCatching { Identity.getAuthorizationClient(ctx).getAuthorizationResultFromIntent(res.data).accessToken }.getOrNull()
+        if (token != null) gmailGranted(token) else done("Google sign-in was cancelled.")
+    }
+
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
         title = { Text("E-mail account") },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { HOSTS.take(3).forEach { (l, h) -> FilterChip(host == h, { host = h }, { Text(l) }) } }
+                    Text("Gmail", style = MaterialTheme.typography.titleSmall)
+                    Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                        busy = true; result = "Opening Google sign-in…"
+                        c.appScope.launch {
+                            try {
+                                val r = Identity.getAuthorizationClient(ctx).authorize(Gmail.request).await()
+                                withContext(Dispatchers.Main) {
+                                    val pi = r.pendingIntent
+                                    if (r.hasResolution() && pi != null) consent.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                                    else r.accessToken?.let(::gmailGranted) ?: done("Google gave no access.")
+                                }
+                            } catch (e: Exception) {
+                                AppLog.w("mail", "google sign-in failed", e)
+                                // Status 10 = this app's package or signing key doesn't match the OAuth client in Google Cloud.
+                                val msg = if ((e as? ApiException)?.statusCode == 10) "Google doesn't recognise this copy of Kosh. Check the Android OAuth client's package name and SHA-1 (README)."
+                                else "Google sign-in failed (${e.message ?: e.javaClass.simpleName})."
+                                withContext(Dispatchers.Main) { done(msg) }
+                            }
+                        }
+                    }) { Text("Sign in with Google") }
+                    Text(
+                        "Kosh asks Google for read-only Gmail access: it can't send, move or delete mail. Remove it any time at myaccount.google.com → Security → Third-party connections.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    result?.let { Text(it, color = if (it.startsWith("Connected") || it.endsWith("…")) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error) }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    Text("Other providers (app password)", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { HOSTS.drop(1).take(2).forEach { (l, h) -> FilterChip(host == h, { host = h }, { Text(l) }) } }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { HOSTS.drop(3).forEach { (l, h) -> FilterChip(host == h, { host = h }, { Text(l) }) } }
                     OutlinedTextField(host, { host = it.trim().lowercase().take(80) }, label = { Text("IMAP server") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(user, { user = it.trim().take(120) }, label = { Text("E-mail address") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
-                    SecretField(pass, { pass = it.take(100) }, "App password")
+                    // App passwords are shown in groups of four with spaces; the server wants them without.
+                    SecretField(pass, { pass = it.filterNot(Char::isWhitespace).take(100) }, "App password")
                     Text(
-                        "Use an app password, not your normal password. Gmail: Google Account → Security → 2-Step Verification → App passwords. " +
-                            "Kosh opens the inbox read-only over TLS and never sends, moves or deletes mail. The first sync reads the last 6 months and can take a few minutes.",
+                        "Use the provider's app password, not your normal password. Kosh opens the inbox read-only over TLS.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    result?.let { Text(it, color = if (it.startsWith("Connected")) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error) }
                 }
             }
         },
         confirmButton = {
             TextButton(enabled = !busy && user.contains('@') && pass.isNotBlank() && Regex("^[a-z0-9.-]+\\.[a-z]{2,}$").matches(host), onClick = {
-                busy = true; result = "Connecting…"
-                val oldUser = c.secrets.get(SecretStore.MAIL_USER); val oldPass = c.secrets.get(SecretStore.MAIL_PASS); val oldHost = c.prefs.mailHost
-                c.secrets.put(SecretStore.MAIL_USER, user); c.secrets.put(SecretStore.MAIL_PASS, pass); c.prefs.mailHost = host
-                if (oldUser != user || oldHost != host) { c.prefs.mailLastUid = 0; c.prefs.mailUidValidity = 0 }
+                busy = true; result = "Signing in…"
                 c.appScope.launch {
-                    val msg = try { "Connected. " + MailSync(ctx).run() } catch (e: Exception) {
-                        AppLog.w("mail", "set-up failed", e)
-                        // Put the previous working account back.
-                        c.secrets.put(SecretStore.MAIL_USER, oldUser); c.secrets.put(SecretStore.MAIL_PASS, oldPass); c.prefs.mailHost = oldHost
-                        if (e is javax.mail.AuthenticationFailedException) "Sign-in refused. Check the address and app password." else "Couldn't connect (${e.javaClass.simpleName})."
-                    }
-                    withContext(Dispatchers.Main) {
-                        busy = false; result = msg
-                        if (msg.startsWith("Connected")) c.prefs.update { it.copy(mailOn = true) }
-                    }
+                    // Only check the sign-in here; the slow first sync runs in the background worker.
+                    val msg = try {
+                        MailSync(ctx).testLogin(host, user, pass)
+                        if (c.prefs.mailMode == Gmail.MODE || c.secrets.get(SecretStore.MAIL_USER) != user || c.prefs.mailHost != host) { c.prefs.mailLastUid = 0; c.prefs.mailUidValidity = 0 }
+                        c.secrets.put(SecretStore.MAIL_USER, user); c.secrets.put(SecretStore.MAIL_PASS, pass)
+                        c.prefs.mailHost = host; c.prefs.mailMode = "imap"
+                        c.prefs.update { it.copy(mailOn = true) }
+                        SyncWorker.now(ctx)
+                        "Connected. Kosh is reading the last 6 months in the background."
+                    } catch (e: javax.mail.AuthenticationFailedException) { "Sign-in refused. Check the address and app password."
+                    } catch (e: Exception) { AppLog.w("mail", "set-up failed", e); "Couldn't connect (${e.javaClass.simpleName})." }
+                    withContext(Dispatchers.Main) { done(msg) }
                 }
             }) { Text(if (busy) "Working…" else "Connect") }
         },

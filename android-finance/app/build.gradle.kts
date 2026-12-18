@@ -98,6 +98,9 @@ dependencies {
     // IMAP e-mail (Gmail with an app password, Outlook, Yahoo, Zoho...).
     implementation("com.sun.mail:android-mail:1.6.8")
     implementation("com.sun.mail:android-activation:1.6.8")
+    // Google sign-in for Gmail (read-only token); the coroutine bridge awaits Play services tasks.
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 

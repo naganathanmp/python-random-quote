@@ -6,7 +6,7 @@ Kosh tracks spending, subscriptions, card bills, UPI payments and investments. I
 
 | Area | Features |
 |---|---|
-| Capture | Gmail/Outlook/Yahoo/Zoho/iCloud via IMAP and an app password (read-only), bank SMS, UPI app notifications (GPay, PhonePe, Paytm, BHIM, CRED), and PDF/CSV statements shared or picked from Files. The same payment seen in SMS and e-mail is stored once. |
+| Capture | Gmail through Google sign-in (read-only Gmail API), Outlook/Yahoo/Zoho/iCloud via IMAP and an app password (read-only), bank SMS, UPI app notifications (GPay, PhonePe, Paytm, BHIM, CRED), and PDF/CSV statements shared or picked from Files. The same payment seen in SMS and e-mail is stored once. |
 | Statements | Password-protected PDFs open by themselves. Save each bank, card or broker's password once in Settings → Banks, cards & brokers. |
 | Spending | Auto categories with "apply to all from this merchant" rules, search (merchant, category, tag, note) with totals, tags, "don't count" for one-offs, cash entries, notes, and monthly budgets. Tap a category or merchant in Insights to see its payments. |
 | Refund center | Paid for friends or got a partial refund? Link the money you got back to the spend, and only your share counts (as in Fold). |
@@ -44,12 +44,23 @@ Both use the same app id. Full can be installed over Standard (from the same rel
 
 ## Set-up (5 minutes, once)
 
-1. **E-mail.** In your Google Account, turn on 2-Step Verification, then go to Security → App passwords and create one. In Kosh, open Settings → Set up e-mail and enter your address and the 16-character password. The first sync reads the last 6 months.
+1. **E-mail.** Gmail: Settings → Set up e-mail → **Sign in with Google**, pick your account and allow read-only access. Google first shows "Google hasn't verified this app": tap **Advanced → Go to Kosh (unsafe)**; this appears because Kosh is your own app, not one Google has reviewed. Other providers: enter the address and the provider's app password. The first sync reads the last 6 months in the background.
 2. **SMS and UPI notifications (Full build).** Settings → turn both on and allow them in Android.
 3. **Statement passwords.** Settings → Banks, cards & brokers → Add → pick a preset (HDFC, ICICI, SBI, Axis, Kotak, SBI Card, Amex, Zerodha, Groww, Upstox, CAMS, KFintech, NSDL, CDSL) and enter the PDF password. Under "Other passwords to try", add your PAN in capitals; it opens most CAS files and contract notes.
 4. **CAS.** Request a detailed CAS from CAMS or KFintech by e-mail every month. Kosh picks it up from your inbox.
 
 After that, sync runs every hour in the background whenever the phone is online.
+
+## Google sign-in set-up (once, about 10 minutes)
+
+Google only lets an app read Gmail when it is registered in a Google Cloud project you own. Kosh has no client ID in its code: Google recognises it by package name and signing key.
+
+1. **Signing key.** CI signs every build with the repository secret `KOSH_KEYSTORE` (a base64 PKCS#12 keystore, alias `kosh`). Without it builds use a throwaway key and Google sign-in fails with "Google doesn't recognise this copy of Kosh". Its SHA-1 is printed in the CI log step "Publish pre-release".
+2. Open console.cloud.google.com → create a project, e.g. "Kosh".
+3. **APIs & Services → Library → Gmail API → Enable.**
+4. **Google Auth Platform (OAuth consent screen)** → Get started: app name "Kosh", your e-mail as support and contact, audience **External**. Under **Data access** add the scope `https://www.googleapis.com/auth/gmail.readonly`. Under **Audience**, press **Publish app** (Production). In Testing mode Google ends the access every 7 days. Don't submit for verification; it is only needed above 100 users.
+5. **Clients → Create client → Android**: package name `com.kosh.app`, SHA-1 from step 1.
+6. Install the build and sign in. Changes in Google Cloud can take a few minutes to apply.
 
 ## Build
 

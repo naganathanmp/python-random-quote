@@ -111,16 +111,28 @@ class DocImporter(private val ctx: Context, private val repo: Repo, private val 
 class MailSync(private val ctx: Context) {
     private val FINANCE = Regex("""(?i)debited|credited|transaction|spent|\bupi\b|statement|e-?statement|contract note|consolidated account|\bcas\b|dividend|payment (?:received|successful)|auto-?debit|mandate|\bsip\b|alert""")
 
+    private class Tally { var added = 0; var docs = 0; var locked = 0 }
+
     suspend fun run(): String {
+        val t = Tally()
+        if (ctx.container.prefs.mailMode == Gmail.MODE) gmail(t) else imap(t)
+        return "E-mail: ${t.added} alerts, ${t.docs} statements" + if (t.locked > 0) ", ${t.locked} locked (password needed)" else ""
+    }
+
+    /** Signs in and closes again; the sync itself runs in the background worker. */
+    fun testLogin(host: String, user: String, pass: String) { imapStore().apply { connect(host, 993, user, pass); close() } }
+
+    private fun imapStore() = Session.getInstance(Properties().apply {
+        put("mail.store.protocol", "imaps")
+        put("mail.imaps.ssl.checkserveridentity", "true")
+        put("mail.imaps.connectiontimeout", "20000"); put("mail.imaps.timeout", "30000")
+    }).getStore("imaps")
+
+    private suspend fun imap(t: Tally) {
         val c = ctx.container
-        val user = c.secrets.get(SecretStore.MAIL_USER) ?: return "E-mail not set up"
-        val pass = c.secrets.get(SecretStore.MAIL_PASS) ?: return "E-mail not set up"
-        val props = Properties().apply {
-            put("mail.store.protocol", "imaps")
-            put("mail.imaps.ssl.checkserveridentity", "true")
-            put("mail.imaps.connectiontimeout", "20000"); put("mail.imaps.timeout", "30000")
-        }
-        val store = Session.getInstance(props).getStore("imaps")
+        val user = c.secrets.get(SecretStore.MAIL_USER) ?: error("E-mail not set up")
+        val pass = c.secrets.get(SecretStore.MAIL_PASS) ?: error("E-mail not set up")
+        val store = imapStore()
         store.connect(c.prefs.mailHost, 993, user, pass)
         try {
             val folder = store.getFolder("INBOX")
@@ -133,32 +145,57 @@ class MailSync(private val ctx: Context) {
                 folder.search(ReceivedDateTerm(ComparisonTerm.GE, java.util.Date(System.currentTimeMillis() - 183L * 86_400_000)))
             } else uf.getMessagesByUID(last + 1, UIDFolder.LASTUID)
             val insts = c.repo.db.misc().institutionsNow().filter { it.enabled }
-            var added = 0; var docs = 0; var maxUid = last; var locked = 0
+            var maxUid = last
             for (m in msgs.takeLast(1500)) {
                 val uid = uf.getUID(m)
                 if (uid <= last) continue
                 maxUid = maxOf(maxUid, uid)
                 val from = (m.from?.firstOrNull() as? InternetAddress)?.address.orEmpty()
-                val subject = m.subject.orEmpty()
                 val inst = insts.firstOrNull { it.matches(from) }
-                if (inst == null && !FINANCE.containsMatchIn(subject)) continue
-                val date = (m.receivedDate ?: m.sentDate)?.time?.toLocalDate() ?: LocalDate.now()
-                val parts = mutableListOf<Part>(); collect(m, parts)
-                val body = parts.firstOrNull { it.isMimeType("text/plain") }?.content?.toString()
-                    ?: parts.firstOrNull { it.isMimeType("text/html") }?.content?.toString()?.let(::htmlToText).orEmpty()
-                if (c.repo.addAlert("$subject. ${body.take(1500)}", date, Source.EMAIL, "uid:${uf.uidValidity}:$uid")) added++
-                for (p in parts) {
-                    val name = p.fileName ?: continue
-                    if (!Regex("(?i)\\.(pdf|csv)$").containsMatchIn(name) || p.size > 15_000_000) continue
-                    val bytes = p.inputStream.use { it.readBytes() }
-                    val r = try { c.docs.import(name, bytes, inst) } catch (e: Exception) { AppLog.w("mail", "attachment not read", e); null }
-                    if (r?.needsPassword == true) locked++ else if ((r?.added ?: 0) > 0) docs++
-                }
+                if (inst == null && !FINANCE.containsMatchIn(m.subject.orEmpty())) continue
+                process(m, inst, "uid:${uf.uidValidity}:$uid", t)
             }
             c.prefs.mailLastUid = maxUid
             folder.close(false)
-            return "E-mail: $added alerts, $docs statements" + if (locked > 0) ", $locked locked (password needed)" else ""
         } finally { store.close() }
+    }
+
+    /** Gmail over its REST API with a read-only token from Google sign-in: headers first, the full message only for finance mail. */
+    private suspend fun gmail(t: Tally) {
+        val c = ctx.container
+        val token = Gmail.token(ctx) ?: error(Gmail.RENEW)
+        val after = c.prefs.gmailAfterSec.takeIf { it > 0 } ?: (System.currentTimeMillis() / 1000 - 183L * 86_400)
+        val insts = c.repo.db.misc().institutionsNow().filter { it.enabled }
+        var newest = after
+        for (id in Gmail.list(token, "after:$after", 1500)) {
+            val meta = JSONObject(Gmail.get(token, "messages/$id?format=metadata&metadataHeaders=From&metadataHeaders=Subject"))
+            newest = maxOf(newest, meta.optLong("internalDate") / 1000)
+            val headers = meta.optJSONObject("payload")?.optJSONArray("headers")
+            fun header(n: String) = (0 until (headers?.length() ?: 0)).map { headers!!.getJSONObject(it) }.firstOrNull { it.optString("name").equals(n, true) }?.optString("value").orEmpty()
+            val from = runCatching { InternetAddress(header("From")).address }.getOrNull().orEmpty()
+            val inst = insts.firstOrNull { it.matches(from) }
+            if (inst == null && !FINANCE.containsMatchIn(header("Subject"))) continue
+            val raw = android.util.Base64.decode(JSONObject(Gmail.get(token, "messages/$id?format=raw")).getString("raw"), android.util.Base64.URL_SAFE)
+            process(javax.mail.internet.MimeMessage(Session.getInstance(Properties()), raw.inputStream()), inst, "gm:$id", t)
+        }
+        // Same-second mail is read again next time; alerts and documents are de-duplicated.
+        c.prefs.gmailAfterSec = newest
+    }
+
+    private suspend fun process(m: Message, inst: InstitutionEntity?, sourceId: String, t: Tally) {
+        val c = ctx.container
+        val date = (m.receivedDate ?: m.sentDate)?.time?.toLocalDate() ?: LocalDate.now()
+        val parts = mutableListOf<Part>(); collect(m, parts)
+        val body = parts.firstOrNull { it.isMimeType("text/plain") }?.content?.toString()
+            ?: parts.firstOrNull { it.isMimeType("text/html") }?.content?.toString()?.let(::htmlToText).orEmpty()
+        if (c.repo.addAlert("${m.subject.orEmpty()}. ${body.take(1500)}", date, Source.EMAIL, sourceId)) t.added++
+        for (p in parts) {
+            val name = p.fileName ?: continue
+            if (!Regex("(?i)\\.(pdf|csv)$").containsMatchIn(name) || p.size > 15_000_000) continue
+            val bytes = p.inputStream.use { it.readBytes() }
+            val r = try { c.docs.import(name, bytes, inst) } catch (e: Exception) { AppLog.w("mail", "attachment not read", e); null }
+            if (r?.needsPassword == true) t.locked++ else if ((r?.added ?: 0) > 0) t.docs++
+        }
     }
 
     private fun collect(p: Part, out: MutableList<Part>) {

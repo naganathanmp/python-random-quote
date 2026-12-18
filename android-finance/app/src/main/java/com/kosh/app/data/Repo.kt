@@ -148,6 +148,9 @@ class Prefs(context: Context) {
     var mailHost: String get() = sp.getString("mailHost", "imap.gmail.com")!!; set(v) { sp.edit().putString("mailHost", v).apply() }
     var mailUidValidity: Long get() = sp.getLong("mailUidValidity", 0); set(v) { sp.edit().putLong("mailUidValidity", v).apply() }
     var mailLastUid: Long get() = sp.getLong("mailLastUid", 0); set(v) { sp.edit().putLong("mailLastUid", v).apply() }
+    /** "gmail" = Google sign-in (REST API); anything else = IMAP with an app password. */
+    var mailMode: String get() = sp.getString("mailMode", "imap")!!; set(v) { sp.edit().putString("mailMode", v).apply() }
+    var gmailAfterSec: Long get() = sp.getLong("gmailAfterSec", 0); set(v) { sp.edit().putLong("gmailAfterSec", v).apply() }
     var lastSync: Long get() = sp.getLong("lastSync", 0); set(v) { sp.edit().putLong("lastSync", v).apply() }
     var lastSyncNote: String get() = sp.getString("lastSyncNote", "")!!; set(v) { sp.edit().putString("lastSyncNote", v).apply() }
     var lastPricesDay: Long get() = sp.getLong("lastPricesDay", 0); set(v) { sp.edit().putLong("lastPricesDay", v).apply() }
