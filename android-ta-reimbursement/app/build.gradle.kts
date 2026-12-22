@@ -20,8 +20,8 @@ android {
         applicationId = "com.tareimbursement.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.3.0"
+        versionCode = 13
+        versionName = "2.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Real phones only (ARM); keeps the ML Kit OCR native library small.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -57,6 +57,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.maxHeapSize = "3g"
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
         }
     }

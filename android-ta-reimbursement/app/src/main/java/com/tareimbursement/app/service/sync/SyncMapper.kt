@@ -15,12 +15,18 @@ object SyncMapper {
     private fun JSONObject.optD(k: String): Double? = if (!has(k) || isNull(k)) null else optDouble(k).takeIf { !it.isNaN() }
     private fun JSONObject.optL(k: String): Long? = if (!has(k) || isNull(k)) null else optLong(k)
 
+    /** The server's database refuses NUL characters (some PDFs contain them) and over-long texts. */
+    fun clean(s: String, max: Int = Int.MAX_VALUE): String = s.replace("\u0000", "").take(max)
+
     fun tripJson(t: TripEntity, travellers: List<TravellerEntity>, entities: List<BillingEntity>): JSONObject = JSONObject()
         .put("title", t.title).put("clientName", t.clientName).put("projectCode", t.projectCode).put("location", t.location)
         .put("purpose", t.purpose).put("start", t.startEpochDay).put("end", t.endEpochDay).put("advance", t.advance)
         .put("status", t.status).put("claimNumber", t.claimNumber).put("notes", t.notes).put("currency", t.currency)
         .put("splitMode", t.splitMode).put("onwardBookedBy", t.onwardBookedBy).put("returnBookedBy", t.returnBookedBy)
         .put("budget", t.budget ?: JSONObject.NULL).put("dailyLimit", t.dailyLimit ?: JSONObject.NULL).put("dailyLimitPerPerson", t.dailyLimitPerPerson)
+        // v2.4: approval and payment, so the owner's other phones show the same claim.
+        .put("submittedAt", t.submittedAt ?: JSONObject.NULL).put("approvedAt", t.approvedAt ?: JSONObject.NULL)
+        .put("paidAt", t.paidAt ?: JSONObject.NULL).put("paidAmount", t.paidAmount ?: JSONObject.NULL)
         .put("travellers", JSONArray().apply {
             travellers.forEach { p -> put(JSONObject().put("uid", p.uid).put("name", p.name).put("code", p.employeeCode).put("userUid", p.userUid).put("contact", p.contact).put("status", p.inviteStatus).put("order", p.sortOrder)) }
         })
@@ -36,6 +42,8 @@ object SyncMapper {
         notes = d.optStr("notes"), currency = d.optStr("currency").ifBlank { "INR" }, splitMode = d.optStr("splitMode").ifBlank { "NONE" },
         onwardBookedBy = d.optStr("onwardBookedBy").ifBlank { "Self Booking" }, returnBookedBy = d.optStr("returnBookedBy").ifBlank { "Self Booking" },
         budget = d.optD("budget"), dailyLimit = d.optD("dailyLimit"), dailyLimitPerPerson = d.optBoolean("dailyLimitPerPerson", false),
+        submittedAt = if (d.has("submittedAt")) d.optL("submittedAt") else local.submittedAt, approvedAt = if (d.has("approvedAt")) d.optL("approvedAt") else local.approvedAt,
+        paidAt = if (d.has("paidAt")) d.optL("paidAt") else local.paidAt, paidAmount = if (d.has("paidAmount")) d.optD("paidAmount") else local.paidAmount,
     )
 
     data class RemoteTraveller(val uid: String, val name: String, val code: String, val userUid: String, val contact: String, val status: String, val order: Int)
@@ -57,16 +65,16 @@ object SyncMapper {
         return JSONObject()
             .put("date", e.dateEpochDay ?: JSONObject.NULL).put("amount", e.amount ?: JSONObject.NULL).put("currency", e.currency)
             .put("foreignAmount", e.foreignAmount ?: JSONObject.NULL).put("exchangeRate", e.exchangeRate ?: JSONObject.NULL)
-            .put("vendor", e.vendor).put("billNo", e.billNo).put("category", e.category ?: JSONObject.NULL)
+            .put("vendor", clean(e.vendor, 300)).put("billNo", clean(e.billNo, 100)).put("category", e.category ?: JSONObject.NULL)
             .put("suggestedCategory", e.suggestedCategory ?: JSONObject.NULL).put("suggestionReason", e.suggestionReason)
-            .put("alternatives", e.suggestionAlternatives).put("nature", e.nature).put("remarks", e.description)
+            .put("alternatives", e.suggestionAlternatives).put("nature", e.nature).put("remarks", clean(e.description, 2000))
             .put("confirmed", e.confirmed).put("noBill", e.noBill).put("dateConfident", e.dateConfident).put("amountConfident", e.amountConfident)
-            .put("mode", e.modeOfTravel).put("km", e.mileageKm ?: JSONObject.NULL).put("rate", e.mileageRate ?: JSONObject.NULL).put("toll", e.tollAmount ?: JSONObject.NULL)
+            .put("mode", clean(e.modeOfTravel, 100)).put("km", e.mileageKm ?: JSONObject.NULL).put("rate", e.mileageRate ?: JSONObject.NULL).put("toll", e.tollAmount ?: JSONObject.NULL)
             .put("shares", shares).put("entity", e.entityId?.let(entityKey) ?: JSONObject.NULL).put("entityLocked", e.entityLocked)
             .put("addedBy", e.addedBy).put("addedByUid", e.addedByUid).put("createdAt", e.createdAt)
-            .put("trustLevel", e.trustLevel).put("trustReport", e.trustReport).put("trustAck", e.trustAck)
+            .put("trustLevel", e.trustLevel).put("trustReport", clean(e.trustReport)).put("trustAck", e.trustAck)
             .put("dupNote", e.dupNote).put("dupStrong", e.dupStrong).put("dateFromMetadata", e.dateFromMetadata)
-            .put("aiNote", e.aiNote).put("ocrText", e.ocrText.take(8000))
+            .put("aiNote", e.aiNote).put("ocrText", clean(e.ocrText, 8000))
     }
 
     /** Builds / updates the local bill from the server row. [idOf] maps traveller uid → local id; [entityId] "name|code" → local id. */

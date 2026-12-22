@@ -73,7 +73,7 @@ fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
             "DRAFT" -> t.claimStatus == ClaimStatus.DRAFT
             "AWAIT" -> t.claimStatus == ClaimStatus.SUBMITTED || t.claimStatus == ClaimStatus.APPROVED
             "REVIEW" -> t.pendingCount > 0 && t.claimStatus == ClaimStatus.DRAFT
-            "TEAM" -> t.shared
+            "TEAM" -> t.shared && t.teammates > 0
             else -> true
         }
         return text && f
@@ -182,7 +182,7 @@ fun TripCard(t: TripWithStats, processing: Boolean, home: String = "", onClick: 
                 Text("${t.expenseCount} bill${if (t.expenseCount == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (t.pendingCount > 0 && t.claimStatus == ClaimStatus.DRAFT)
                     Text("· ${t.pendingCount} to review", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-                if (t.shared) Text("· Team", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                if (t.shared && t.teammates > 0) Text("· Team", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                 if (t.unread > 0) Text("· ${t.unread} new message${if (t.unread == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 t.submittedAt?.let { if (t.claimStatus != ClaimStatus.DRAFT) Text("· submitted ${Fmt.date(com.tareimbursement.app.data.Repository.toDate(it))}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }

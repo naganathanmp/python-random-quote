@@ -45,6 +45,7 @@ class FakeSupabase : Dispatcher() {
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         requests++
+        if (down) return err(503, "service unavailable")
         val full = request.path ?: return err(404, "no path")
         val path = full.substringBefore('?')
         val query = full.substringAfter('?', "").split('&').filter { it.isNotBlank() }.associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
@@ -84,6 +85,7 @@ class FakeSupabase : Dispatcher() {
             val key = URLDecoder.decode(path.substringAfter("/bills/"), "UTF-8")
             val pid = key.substringBefore('/')
             if (!isMember(u, pid)) return err(403, "new row violates row-level security policy")
+            if (request.method == "POST" && refuseUploads) return err(400, "Bucket not found")
             return if (request.method == "POST") { files[key] = bytes; json(200, JSONObject().put("Key", key)) }
             else files[key]?.let { MockResponse().setResponseCode(200).setBody(Buffer().write(it)) } ?: err(404, "not found")
         }
@@ -136,6 +138,7 @@ class FakeSupabase : Dispatcher() {
                     k in setOf("select", "order", "limit", "on_conflict") -> true
                     k == "or" -> keysetAfter(r, v)
                     v.startsWith("eq.") -> r.optString(k) == v.removePrefix("eq.")
+                    v.startsWith("in.(") -> r.optString(k) in v.removePrefix("in.(").removeSuffix(")").split(',')
                     v.startsWith("gt.") -> r.optString(k) > v.removePrefix("gt.")
                     else -> true
                 }
@@ -143,9 +146,16 @@ class FakeSupabase : Dispatcher() {
         }
         if (q["order"] == "updated_at.asc") out = out.sortedBy { it.optString("updated_at") }
         if (q["order"] == "updated_at.asc,id.asc") out = out.sortedWith(compareBy({ it.optString("updated_at") }, { it.optString("id") }))
+        if (q["order"] == "id.asc") out = out.sortedBy { it.optString("id") }
         q["limit"]?.toIntOrNull()?.let { out = out.take(it) }
         return JSONArray(out.map { JSONObject(it.toString()) })
     }
+
+    /** The whole server is unreachable for a while. */
+    var down = false
+
+    /** Storage refuses new files (tests that nothing is dropped). */
+    var refuseUploads = false
 
     /** Server set up with the v2.2 script (conditional save available). */
     var conditionalSave = true
@@ -179,6 +189,7 @@ class FakeSupabase : Dispatcher() {
             }
             else -> {
                 val pid = row.getString("project_id"); if (!isMember(u, pid)) return err(403, "rls")
+                if (table == "attachments" && row.optString("expense_id") !in tables.getValue("expenses")) return err(409, "violates foreign key constraint")
                 val t = tables.getValue(table); val cur = t[row.getString("id")]
                 if (cur == null) t[row.getString("id")] = JSONObject(row.toString()).put("created_by", u.id).put("updated_at", ts)
                 else {

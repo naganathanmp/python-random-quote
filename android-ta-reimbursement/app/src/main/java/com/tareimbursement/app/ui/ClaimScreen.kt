@@ -199,7 +199,7 @@ fun ClaimScreen(tripId: Long, nav: NavHostController) {
         onDismissRequest = { deleteDialog = false },
         title = { Text("Delete this claim permanently?") },
         text = { Text("All bills, outputs and history for this claim will be removed from this phone. Files you downloaded or e-mailed are not affected.") },
-        confirmButton = { TextButton(onClick = { deleteDialog = false; scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.repo.deleteTrip(tripId); nav.back() } }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+        confirmButton = { TextButton(onClick = { deleteDialog = false; scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { if (t?.shared == true || t?.myRole == "REMOVED") c.sync.forget(tripId); c.repo.deleteTrip(tripId); nav.back() } }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text("Cancel") } },
     )
 }

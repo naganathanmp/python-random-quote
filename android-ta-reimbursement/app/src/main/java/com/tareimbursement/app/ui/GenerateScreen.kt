@@ -91,6 +91,13 @@ fun GenerateScreen(tripId: Long, nav: NavHostController) {
     val existing by produceState<ClaimOutputs?>(null, t?.outputsGeneratedAt, gen) {
         value = t?.let { tr -> withContext(Dispatchers.IO) { c.exporter.outputsFor(tr).takeIf { it.exist() && tr.outputsGeneratedAt != null } } }
     }
+    // Team claims: bring in everyone's latest bills and files as soon as this screen opens.
+    LaunchedEffect(t?.shared) {
+        if (t?.shared == true && c.supabase.signedIn) try { c.sync.syncTrip(tripId, check = true) } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            com.tareimbursement.app.service.AppLog.w("sync", "sync on the statement screen failed", e)
+        }
+    }
     val outputs = (gen as? JobState.GenerateDone)?.outputs ?: existing
 
     Scaffold(
@@ -125,6 +132,7 @@ fun GenerateScreen(tripId: Long, nav: NavHostController) {
                 Text(if (t.split == com.tareimbursement.app.data.SplitMode.AUTO) "Auto split keeps every invoice whole; each entity gets its own statement and PDF."
                      else "Assigned manually on each bill; each entity gets its own statement and PDF.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (t.shared) TeamFilesNote(tripId, showComplete = true)
             if (issues == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (blocking.isNotEmpty()) SectionCard(title = "Fix before generating") {
                 blocking.forEach { IssueRow(it, true) { it.expenseId?.let { id -> nav.go(Routes.expense(id)) } } }

@@ -245,14 +245,17 @@ class UiFlowTest {
         start()
         waitText("Delete Audit")
         rule.onNodeWithText("Delete Audit").performClick()
-        waitText("Expenses (2)")
+        // The claim says why team bills can't arrive while signed out; the bill list follows below it.
+        waitText("You are signed out of Team sharing")
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Expenses (2)", substring = true))
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Zzz Cafe"))
         rule.onNodeWithText("Zzz Cafe").performClick()
         waitText("Bill & supporting documents")
         rule.onNodeWithContentDescription("Delete expense").performClick()
         rule.onNodeWithText("Delete").performClick()
         // Back on the claim, the bill is gone and the other one is still there.
-        waitText("Expenses (1)", 5_000)
+        waitText("You are signed out of Team sharing", 5_000)
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Expenses (1)", substring = true))
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Zzz Cafe").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithText("Scan bill").assertExists()
         assertEquals(1, runBlocking { c.repo.expenses.forTrip(tripId).size })

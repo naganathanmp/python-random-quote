@@ -58,6 +58,12 @@ choose an SMS provider (Twilio, MessageBird, Vonage, Textlocal) and enter its ke
 
 Shared projects only: claim details, travellers, bills (amounts, remarks, heads, trust-check
 results), bill files (private `bills` bucket) and chat messages. Claims you never share stay on
-your phone. Deleting a shared claim on the owner's phone closes it for everyone.
+your phone, unless that person turns on **Save all my claims on the server** (Settings > Team
+sharing, v2.4); such claims are visible only to their owner and to you as the server's admin. Deleting a shared claim on the owner's phone closes it for everyone.
+
+**Who has access.** Members see only their own projects (row-level security). Anyone with access to
+the Supabase organisation can see everything, so keep it to one person: Supabase dashboard →
+organisation → **Team** should list only you, and turn on two-factor sign-in under **Account → Security**.
+Supabase encrypts stored data (AES-256) and connections (TLS): https://supabase.com/security
 
 To delete everything: Supabase dashboard → **Project Settings → General → Delete project**.

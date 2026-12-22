@@ -51,6 +51,12 @@ class AppContainer(
         importer, exporter, java.io.File(context.filesDir, "queue"),
         employee = { prefs.profile.value.toEmployee() },
         tripExists = { repo.trips.get(it) != null },
+        // v2.4: a team statement is always made from everyone's latest bills and files.
+        beforeGenerate = { id ->
+            if (supabase.signedIn && repo.trips.get(id)?.shared == true) {
+                try { sync.syncTrip(id, check = true) } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "sync before the statement failed", e) }
+            }
+        },
     ) { ai.kick() }
 
     // ---- Team sharing (Supabase). Off until the person enters a server and signs in.
@@ -63,17 +69,22 @@ class AppContainer(
             override fun savePending(v: String?) { secrets.put(PENDING_SIGN_IN, v) }
         },
     )
-    val sync = com.tareimbursement.app.service.sync.SyncEngine(repo, supabase, PrefsCursorStore(context), { prefs.profile.value.name })
-    private var syncJob: kotlinx.coroutines.Job? = null
+    val sync = com.tareimbursement.app.service.sync.SyncEngine(repo, supabase, PrefsCursorStore(context), saveAllClaims = { prefs.ui.value.saveAllClaims }) { prefs.profile.value.name }
+    private val syncWaits = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
 
-    /** Uploads local changes on shared claims a few seconds after the last edit. */
+    /**
+     * Uploads local changes a few seconds after the last edit of a claim. New edits restart only the
+     * wait, never an upload in progress. A background job does the same if the app is closed meanwhile.
+     */
     fun scheduleSync(tripId: Long) {
         if (!supabase.signedIn) return
-        syncJob?.cancel()
-        syncJob = appScope.launch {
+        com.tareimbursement.app.service.sync.SyncWorker.soon(context)
+        syncWaits.put(tripId, appScope.launch {
             kotlinx.coroutines.delay(3000)
-            try { sync.syncTrip(tripId) } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "claim upload failed; will retry", e) }
-        }
+            appScope.launch {
+                try { sync.saveIfWanted(tripId); sync.syncTrip(tripId) } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "claim upload failed; will retry", e) }
+            }
+        })?.cancel()
     }
 
     init {

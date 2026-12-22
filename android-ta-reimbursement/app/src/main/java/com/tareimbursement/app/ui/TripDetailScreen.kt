@@ -241,7 +241,11 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
                 SectionCard {
                     Text("${t.clientName} · ${t.projectCode}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("${Fmt.range(t.startDate, t.endDate)}${if (t.location.isNotBlank()) " · ${t.location}" else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Claim ${t.claimNumber}" + if (t.shared) " · Team project (${people.count { it.inviteStatus == "JOINED" }} on the app)" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Claim ${t.claimNumber}" + when {
+                        !t.shared -> ""
+                        people.any { !it.isSelf && it.inviteStatus in listOf("INVITED", "JOINED") } -> " · Team project (${people.count { it.inviteStatus == "JOINED" }} on the app)"
+                        else -> " · Saved on the server, private to you"
+                    }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(12.dp))
                     Row {
                         Stat("Total", Fmt.inr(total), Modifier.weight(1f))
@@ -251,6 +255,7 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
                     }
                 }
             }
+            if (t.shared) item { TeamFilesNote(tripId) }
             budget?.let { b -> item { BudgetCard(b, people.associate { it.id to it.name }) } }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

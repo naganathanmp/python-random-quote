@@ -11,7 +11,7 @@ plain English, and an AI coding assistant wrote the code with me, one round of f
 
 ## Download
 
-**[Download TA Reimburse v2.3.0 (APK)](https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.3.0.apk)**
+**[Download TA Reimburse v2.4.0 (APK)](https://github.com/naganathanmp/python-random-quote/raw/master/android-ta-reimbursement/release/TA-Reimburse-v2.4.0.apk)**
 
 It needs Android 10 or newer. Open the file on your phone and allow "Install unknown apps" when
 Android asks. New versions install over old ones and keep your claims.
@@ -32,7 +32,7 @@ A visual, step-by-step guide: installing, scanning bills, team claims and common
 | **Fill** | Accounting head picked automatically; remarks written in the house style of past claims |
 | **Check** | Flags duplicate, edited or AI-generated bills across all claims |
 | **Export** | Excel annexure, one combined PDF and renamed receipts, all digitally signed |
-| **Team** | Optional shared claims with invites, sync and chat (Supabase server) |
+| **Team** | Optional shared claims with invites, sync and chat (Supabase server); optionally keep all your claims there and open them on another phone |
 | **Make it yours** | Light or dark mode, accent colours, text size, Indian or international number format, reminders, weekly backup |
 
 ## Your data

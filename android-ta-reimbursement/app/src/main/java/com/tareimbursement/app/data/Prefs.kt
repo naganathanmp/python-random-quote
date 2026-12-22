@@ -46,6 +46,8 @@ data class UiPrefs(
     val hideInRecents: Boolean = true,
     /** Block screenshots and screen recording of the app. */
     val blockScreenshots: Boolean = false,
+    /** v2.4: keep every claim on the team server, also unshared ones (off until the person turns it on). */
+    val saveAllClaims: Boolean = false,
 )
 
 /** Small key-value store for the profile and app settings (all on-device). */
@@ -112,6 +114,7 @@ class Prefs(context: Context) {
         batchScan = sp.getBoolean("ui_batch_scan", true), reminders = sp.getBoolean("ui_reminders", true),
         backupFolder = sp.getString("ui_backup_folder", "")!!, lastAutoBackup = sp.getLong("ui_last_backup", 0L), backupNudgeSnoozedUntil = sp.getLong("ui_backup_snooze", 0L),
         appLock = sp.getBoolean("ui_app_lock", false), hideInRecents = sp.getBoolean("ui_hide_recents", true), blockScreenshots = sp.getBoolean("ui_block_screens", false),
+        saveAllClaims = sp.getBoolean("ui_save_all", false),
     )
     private val _ui = MutableStateFlow(readUi())
     /** Look & feel and defaults chosen in Settings. */
@@ -123,7 +126,7 @@ class Prefs(context: Context) {
             .putBoolean("ui_reduce_motion", n.reduceMotion).putBoolean("ui_indian", n.indianGrouping).putBoolean("ui_paise", n.showPaise)
             .putString("ui_currency", n.defaultCurrency).putString("ui_home_city", n.homeCity.trim()).putBoolean("ui_batch_scan", n.batchScan)
             .putBoolean("ui_reminders", n.reminders).putString("ui_backup_folder", n.backupFolder).putLong("ui_last_backup", n.lastAutoBackup).putLong("ui_backup_snooze", n.backupNudgeSnoozedUntil)
-            .putBoolean("ui_app_lock", n.appLock).putBoolean("ui_hide_recents", n.hideInRecents).putBoolean("ui_block_screens", n.blockScreenshots).apply()
+            .putBoolean("ui_app_lock", n.appLock).putBoolean("ui_hide_recents", n.hideInRecents).putBoolean("ui_block_screens", n.blockScreenshots).putBoolean("ui_save_all", n.saveAllClaims).apply()
         _ui.value = readUi()
         applyNumberStyle()
     }

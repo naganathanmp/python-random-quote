@@ -1,4 +1,4 @@
-# TA Reimburse: standards compliance (v2.3.0)
+# TA Reimburse: standards compliance (v2.4.0)
 
 This page maps the app to the main international standards for mobile app security,
 privacy, accessibility and Android quality. Every line names the code that provides the

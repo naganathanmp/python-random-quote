@@ -36,6 +36,8 @@ class Jobs(
     private val employee: () -> EmployeeInfo? = { null },
     /** Whether a claim still exists (a queue for a deleted claim is dropped). */
     private val tripExists: suspend (Long) -> Boolean = { true },
+    /** Runs before a statement is made (team claims: fetches everyone's bills and files). */
+    private val beforeGenerate: suspend (Long) -> Unit = {},
     private val afterImport: (Long) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -90,6 +92,8 @@ class Jobs(
         try { marker?.apply { parentFile?.mkdirs() }?.writeText(System.currentTimeMillis().toString()) } catch (e: Exception) { AppLog.w("export", "could not note the export in progress", e) }
         scope.launch {
             try {
+                set(key, JobState.Running("Getting the latest bills…"))
+                beforeGenerate(tripId)
                 val out = exporter.generate(tripId, employee) { step -> set(key, JobState.Running(step)) }
                 set(key, JobState.GenerateDone(out))
             } catch (e: OutOfMemoryError) {

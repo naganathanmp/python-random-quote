@@ -285,6 +285,8 @@ data class TripWithStats(
     val createdAt: Long,
     val budget: Double?,
     val shared: Boolean,
+    /** Teammates invited or joined; 0 = saved on the server for its owner only. */
+    val teammates: Int,
     val unread: Int,
     val total: Double,
     val expenseCount: Int,

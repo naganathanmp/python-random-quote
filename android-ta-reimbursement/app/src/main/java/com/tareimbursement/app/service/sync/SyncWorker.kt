@@ -30,12 +30,13 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             notify(applicationContext, c.sync.syncAll())
             Result.success()
         } catch (e: ApiException) {
-            if (e.code == 401 || e.code == 0) Result.success() else Result.retry()
+            if (e.code == 401) Result.success() else Result.retry()
         } catch (e: Exception) { Result.retry() }
     }
 
     companion object {
         private const val WORK = "team-sync"
+        private const val SOON = "team-sync-soon"
         private const val CHANNEL = "team"
 
         fun schedule(context: Context) {
@@ -44,7 +45,19 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
         }
 
-        fun cancel(context: Context) = WorkManager.getInstance(context).cancelUniqueWork(WORK)
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK)
+            WorkManager.getInstance(context).cancelUniqueWork(SOON)
+        }
+
+        /** v2.4: uploads a change even if the app is closed right after it; waits for a connection. */
+        fun soon(context: Context) {
+            try {
+                val req = androidx.work.OneTimeWorkRequestBuilder<SyncWorker>().setInitialDelay(15, TimeUnit.SECONDS)
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
+                WorkManager.getInstance(context).enqueueUniqueWork(SOON, androidx.work.ExistingWorkPolicy.KEEP, req)
+            } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "background upload not scheduled", e) }
+        }
 
         /** Short notification - names who wrote, never bill amounts or client data. */
         fun notify(context: Context, inc: Incoming) {

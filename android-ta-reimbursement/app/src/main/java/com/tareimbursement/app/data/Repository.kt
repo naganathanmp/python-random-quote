@@ -73,7 +73,7 @@ class Repository(val db: AppDatabase, val filesDir: File) {
         if (selfName.isNotBlank()) travellers.insert(TravellerEntity(tripId = id, name = selfName.trim(), employeeCode = selfCode.trim(), isSelf = true))
         events.insert(log(id, EventType.CREATED, "TA claim created for ${t.title}"))
         id
-    }
+    }.also { onLocalChange(it) }
 
     // ------------------------------------------------------------ travellers
 

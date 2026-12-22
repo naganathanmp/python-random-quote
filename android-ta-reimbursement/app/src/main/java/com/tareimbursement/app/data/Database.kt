@@ -28,6 +28,7 @@ interface TripDao {
     @Query(
         """SELECT t.id, t.title, t.clientName, t.projectCode, t.location, t.startEpochDay, t.endEpochDay, t.advance, t.status,
            t.claimNumber, t.submittedAt, t.paidAt, t.paidAmount, t.createdAt, t.budget, t.shared,
+           (SELECT COUNT(*) FROM travellers p WHERE p.tripId = t.id AND p.isSelf = 0 AND p.inviteStatus IN ('INVITED', 'JOINED')) AS teammates,
            (SELECT COUNT(*) FROM messages m WHERE m.tripId = t.id AND m.createdAt > t.chatReadAt) AS unread,
            COALESCE((SELECT SUM(e.amount) FROM expenses e WHERE e.tripId = t.id AND e.deleted = 0), 0) AS total,
            (SELECT COUNT(*) FROM expenses e WHERE e.tripId = t.id AND e.deleted = 0) AS expenseCount,

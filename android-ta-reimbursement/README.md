@@ -7,9 +7,25 @@ Bills are read on the phone (text recognition + an optional open-source AI model
 phone). Internet is used only to download that AI model once and, if you turn it on, to share a
 project with your team through your firm's own server.
 
-**Install:** copy `release/TA-Reimburse-v2.3.0.apk` to your phone, open it and allow
+**Install:** copy `release/TA-Reimburse-v2.4.0.apk` to your phone, open it and allow
 "Install unknown apps" for your file manager / browser when Android asks. Android 10 or newer.
-v2.3.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
+v2.4.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
+
+## What's new in 2.4.0 - the whole team's bills, on every phone
+
+**Fixed: teammates' bill files could stay behind.** If a bill was deleted before another phone had
+seen it, that phone stopped at the deleted bill's file and never fetched any later file, so the
+owner's statement contained only their own supporting documents. Now:
+- One deleted, missing or failed file never holds up the others; it is retried on its own.
+- A bill or file the server refuses is kept on the phone, retried, and the reason is shown. Before, it was silently given up.
+- Each phone regularly compares its list of bills and files with the server and repairs differences, so files that got stuck in earlier versions arrive after the update. **Every team member should install 2.4.**
+- Before a statement is made, the app fetches the team's latest bills, and says if any file is still missing.
+- Merged bills keep their files on every phone, and sending an invitation again no longer disconnects someone who already joined.
+- Uploads finish in the background if the app is closed right after a change.
+
+**New: save all my claims on the server** (Settings > Team sharing, off by default). Sign in with the
+same e-mail or mobile on another phone and all your claims and bills appear there. Claims you don't
+share are visible only to you and the server's admin.
 
 ## What's new in 2.3.0 - built to international security standards
 

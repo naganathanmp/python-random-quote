@@ -56,6 +56,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -131,7 +133,7 @@ fun AccountScreen(nav: NavHostController) {
         LazyColumn(Modifier.fillMaxSize().padding(pad).imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Text("Share a project with your team: everyone adds their own bills from their phone, sees the team's spend, and discusses bills in the project chat. " +
-                    "Only shared projects go to the team server; other claims stay on this phone.", style = MaterialTheme.typography.bodySmall)
+                    "Only shared projects go to the team server, unless you turn on \"Save all my claims\" below.", style = MaterialTheme.typography.bodySmall)
             }
             item {
                 SectionCard(title = "1. Team server") {
@@ -193,12 +195,54 @@ fun AccountScreen(nav: NavHostController) {
                     msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("Sign-in e-mail sent")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
                 }
             }
+            if (signedIn) item { SaveAllCard() }
             item {
-                Text("Security: the app only holds the public key; the server's row-level security lets each person see only the projects they own or were invited to. Bills and chat travel over HTTPS.",
+                Text("Security: the app only holds the public key; the server's row-level security lets each person see only the projects they own or were invited to. " +
+                    "Bills and chat travel over HTTPS and the server stores them encrypted (AES-256). Besides project members, only the server's admin can open the data.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
+}
+
+/** v2.4: every claim, also unshared ones, kept on the server and available on the person's other phones. */
+@Composable
+private fun SaveAllCard() {
+    val ctx = LocalContext.current
+    val c = ctx.container
+    val ui by c.prefs.ui.collectAsState()
+    val syncing by c.sync.syncing.collectAsState()
+    fun choose(on: Boolean) {
+        c.prefs.updateUi { it.copy(saveAllClaims = on) }
+        if (on) c.appScope.launch { try { c.sync.syncAll() } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "saving all claims failed; will retry", e) } }
+    }
+    SectionCard(title = "3. Save all my claims on the server") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Keep every claim on the server, also the ones I don't share", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(ui.saveAllClaims, { choose(it) }, modifier = Modifier.semantics { contentDescription = "Save all my claims on the server" })
+        }
+        Text("Sign in with the same e-mail or mobile on another phone and your claims and bills appear there. Claims you don't share stay private: teammates can't see them, only you and the server's admin. " +
+            "Turning this off stops saving new claims; claims already saved stay on the server.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (syncing && ui.saveAllClaims) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+/** v2.4: says whether every team bill file is on this phone, or what is still on its way. */
+@Composable
+fun TeamFilesNote(tripId: Long, showComplete: Boolean = false) {
+    val c = LocalContext.current.container
+    val f = c.sync.teamFiles.collectAsState().value[tripId]
+    fun files(n: Int) = if (n == 1) "1 bill file" else "$n bill files"
+    val alert = when {
+        !c.supabase.signedIn -> "You are signed out of Team sharing, so bills from your team can't arrive and yours can't be sent. Sign in under Settings > Team sharing."
+        f == null -> if (showComplete) "Not checked with the team server yet. Connect to the internet so your team's latest bills are included." else null
+        f.problem != null -> f.problem + " It stays on this phone and is tried again."
+        f.missing > 0 -> "${files(f.missing)} on the server ${if (f.missing == 1) "has" else "have"} not arrived on this phone yet. Stay online and wait before you make the statement."
+        f.waiting > 0 -> "${files(f.waiting)} still to be uploaded. Stay online until the upload is done."
+        else -> null
+    }
+    if (alert != null) Text(alert, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    else if (showComplete) Text("All bill files of this claim are on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
 }
 
 // ===================================================================== Team of a project
