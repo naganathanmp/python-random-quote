@@ -5,9 +5,9 @@ name: CodeQL
 on:
   push:
     branches: [master]
-    paths: ["android-ta-reimbursement/**", ".github/workflows/codeql.yml"]
+    paths: ["android-ta-reimbursement/**", "android-finance/**", ".github/workflows/codeql.yml"]
   pull_request:
-    paths: ["android-ta-reimbursement/**", ".github/workflows/codeql.yml"]
+    paths: ["android-ta-reimbursement/**", "android-finance/**", ".github/workflows/codeql.yml"]
   schedule:
     - cron: "17 3 * * 1"   # weekly, so newly published rules are applied too
 
@@ -34,4 +34,7 @@ jobs:
       - name: Build
         working-directory: android-ta-reimbursement
         run: ./gradlew --no-daemon :app:compileDebugKotlin
+      - name: Build Kosh
+        working-directory: android-finance
+        run: ./gradlew --no-daemon :app:compileStandardDebugKotlin
       - uses: github/codeql-action/analyze@v3
