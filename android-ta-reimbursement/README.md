@@ -11,6 +11,8 @@ project with your team through your firm's own server.
 "Install unknown apps" for your file manager / browser when Android asks. Android 10 or newer.
 v2.4.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
 
+**New here?** Start with the 11-page [quick guide (PDF)](docs/TA-Reimburse-Quick-Guide.pdf): install steps and your first claim, made for reading on a phone.
+
 ## What's new in 2.7.0 - a new look
 
 _Source only so far: the signed 2.7.0 APK is not published yet, and the current download is 2.4.0._
