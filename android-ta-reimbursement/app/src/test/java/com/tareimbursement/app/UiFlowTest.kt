@@ -64,6 +64,11 @@ class UiFlowTest {
         rule.waitUntil(timeout) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Scrolls the claim's list until [text] is on this small test screen. */
+    private fun scrollTo(text: String) = rule.waitUntil(15_000) {
+        try { rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText(text, substring = true)); true } catch (e: AssertionError) { false }
+    }
+
     private fun input(label: String, value: String) {
         rule.onNode(hasText(label) and hasSetTextAction()).performScrollTo().performTextInput(value)
     }
@@ -133,11 +138,12 @@ class UiFlowTest {
         waitText("Stat Audit")
         rule.onNodeWithText("Stat Audit").performClick()
         waitText("1 to review")
-        rule.onNodeWithText("Uber").assertExists()
+        scrollTo("Uber")
         rule.onNodeWithText("Generate TA statement").performClick()
         waitText("accounting head not chosen")
         rule.onNodeWithContentDescription("Back").performClick()
-        waitText("Scan bill")
+        waitText("Generate TA statement")
+        scrollTo("Uber")
 
         // Review the bill: user must pick the accounting head.
         rule.onNodeWithText("Uber").performClick()
@@ -148,7 +154,8 @@ class UiFlowTest {
         rule.onNodeWithText("Choose how this expense should be classified.").assertExists()
         rule.onNodeWithText("Local Conveyance  (suggested)").performScrollTo().performClick()
         rule.onNodeWithText("Confirm").performClick()
-        waitText("All reviewed")
+        waitText("Generate TA statement")
+        scrollTo("All reviewed")
         val e = runBlocking { c.repo.expenses.get(expenseId)!! }
         assertTrue(e.confirmed)
         assertEquals(ExpenseCategory.LOCAL_CONVEYANCE, e.categoryEnum)
@@ -217,15 +224,16 @@ class UiFlowTest {
         start()
         waitText("Delete Audit")
         rule.onNodeWithText("Delete Audit").performClick()
-        waitText("Zzz Cafe")
+        waitText("Scan bill")
+        scrollTo("Zzz Cafe")
         rule.onNodeWithText("Zzz Cafe").performClick()
         waitText("Bill & supporting documents")
         rule.onNodeWithContentDescription("Delete expense").performClick()
         rule.onNodeWithText("Delete").performClick()
         // Back on the claim, the bill is gone and the other one is still there.
-        waitText("Expenses (1)", 5_000)
+        scrollTo("Expenses (1)")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Zzz Cafe").fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithText("Scan bill").assertExists()
+        scrollTo("Keep Me")
         assertEquals(1, runBlocking { c.repo.expenses.forTrip(tripId).size })
     }
     /** Same on a team (shared) claim, where the deleted bill is kept as a hidden tombstone. */

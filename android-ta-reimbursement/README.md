@@ -11,6 +11,15 @@ project with your team through your firm's own server.
 "Install unknown apps" for your file manager / browser when Android asks. Android 10 or newer.
 v2.4.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
 
+## What's new in 2.5.0 - scan once, review what's left
+
+_Source only so far: the signed 2.5.0 APK is not published yet, and the current download is 2.4.0._
+
+- **Fixed: the camera stayed open after a photo.** Batch scanning, which reopens the camera for the next bill,
+  was on for everyone. It is now off unless you switch it on in Settings → Numbers & defaults.
+- **"3 to review" button at the top of a claim:** shows how many bills still need your check. Tap it to
+  list only those bills; tap "Show all" to go back.
+
 ## What's new in 2.4.0 - the whole team's bills, on every phone
 
 **Fixed: teammates' bill files could stay behind.** If a bill was deleted before another phone had
@@ -97,8 +106,8 @@ WCAG 2.2. The full control-by-control mapping is in [docs/STANDARDS.md](docs/STA
   city (shown as the route code; a claim in your home city gets a policy reminder).
 - **Claims as a departure board:** route codes like BLR→HOS, search by client, place or claim no.,
   and filters (Open, To review, Awaiting payment, Team).
-- **Scan button** on every open claim, with **batch scanning**: the camera reopens after each
-  photo; press Back in the camera to add them all at once.
+- **Scan button** on every open claim. The camera closes after each photo; with **batch scanning** on
+  (Settings, off by default since 2.5) it reopens until you press Back, and adds all the photos at once.
 - **Swipe between bills** while reviewing ("Bill 4 of 12"); a "Found on the bill" box shows the
   exact lines where the amount and date were read.
 - **Reminders:** a daily notification for claims not submitted 7 days after the trip and bills

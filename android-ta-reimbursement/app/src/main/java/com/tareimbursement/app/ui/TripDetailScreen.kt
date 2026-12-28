@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -35,7 +36,9 @@ import androidx.compose.material.icons.outlined.CarRental
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.FlightTakeoff
 import androidx.compose.material.icons.outlined.Hotel
 import androidx.compose.material.icons.outlined.LocalLaundryService
@@ -59,6 +62,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -167,7 +171,7 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
 
     val supportCamera = rememberCamera { uri -> supportFor?.let { c.jobs.startImport(tripId, listOf(uri), it) } }
     val ui by c.prefs.ui.collectAsState()
-    // Batch scanning: photos are collected while the camera keeps reopening; Back in the camera imports them all.
+    // Batch scanning (opt-in): photos are collected while the camera keeps reopening; Back in the camera imports them all.
     var batch by rememberSaveable { mutableStateOf(listOf<String>()) }
     var reopen by remember { mutableStateOf(0) }
     val single = rememberCamera { uri -> lastCapturedFlow = true; c.jobs.startImport(tripId, listOf(uri)) }
@@ -184,6 +188,10 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
         if (uris.isNotEmpty()) { lastCapturedFlow = false; c.jobs.startImport(tripId, uris) }
     }
     var uploadMenu by remember { mutableStateOf(false) }
+    // "n to review" filter: only the bills still waiting for the person's check.
+    var onlyReview by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    fun filterReview(on: Boolean) { onlyReview = on; scope.launch { listState.scrollToItem(0) } }
 
     Scaffold(
         floatingActionButton = {
@@ -236,7 +244,23 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
         if (t == null) return@Scaffold
         val total = expenses.sumOf { it.amount ?: 0.0 }
         val toReview = expenses.count { !it.confirmed }
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val billRow: @Composable (ExpenseEntity) -> Unit = { e ->
+            ExpenseRow(e, atts.count { it.expenseId == e.id }, addedBy = if (t.shared && e.addedByUid.isNotBlank() && e.addedByUid != myUid) e.addedBy else null) { nav.go(Routes.expense(e.id)) }
+        }
+        Column(Modifier.fillMaxSize().padding(pad)) {
+        // Stays put above the list, so the count is always in sight.
+        if (expenses.isNotEmpty() && (toReview > 0 || onlyReview)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = onlyReview, onClick = { filterReview(!onlyReview) }, label = { Text("$toReview to review") },
+                leadingIcon = { Icon(if (onlyReview) Icons.Outlined.Check else Icons.Outlined.FilterList, null, Modifier.size(18.dp)) })
+            if (onlyReview) FilterChip(selected = false, onClick = { filterReview(false) }, label = { Text("Show all (${expenses.size})") })
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (onlyReview && expenses.isNotEmpty()) {
+                item { ImportStatus(importState, onDismiss = { c.jobs.clear(c.jobs.importKey(tripId)) }) }
+                if (toReview == 0) item { EmptyState(Icons.Outlined.Check, "All bills reviewed", "Nothing is waiting for your check. Tap Show all to see every bill.") }
+                items(expenses.filter { !it.confirmed }, key = { it.id }) { e -> billRow(e) }
+                return@LazyColumn
+            }
             item {
                 SectionCard {
                     Text("${t.clientName} · ${t.projectCode}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -283,14 +307,12 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                         Text("Expenses (${expenses.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        if (toReview > 0) Pill("$toReview to review", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
-                        else Pill("All reviewed", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                        if (toReview == 0) Pill("All reviewed", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
                     }
                 }
-                items(expenses, key = { it.id }) { e ->
-                    ExpenseRow(e, atts.count { it.expenseId == e.id }, addedBy = if (t.shared && e.addedByUid.isNotBlank() && e.addedByUid != myUid) e.addedBy else null) { nav.go(Routes.expense(e.id)) }
-                }
+                items(expenses, key = { it.id }) { e -> billRow(e) }
             }
+        }
         }
     }
 

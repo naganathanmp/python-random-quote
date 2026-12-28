@@ -76,6 +76,11 @@ class NavTransitionTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         nav.currentBackStackEntry?.destination?.route?.startsWith(prefix) == true }
 
+    /** Scrolls the claim's list until [text] is on this small test screen. */
+    private fun scrollTo(text: String) = rule.waitUntil(15_000) {
+        try { rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text, substring = true)); true } catch (e: AssertionError) { false }
+    }
+
     private fun openClaim() {
         waitText("Nav Audit")
         rule.onNodeWithText("Nav Audit").performClick()
@@ -104,7 +109,7 @@ class NavTransitionTest {
         back.performClick(); back.performClick()
         rule.waitForIdle()
         waitTop("trip/")
-        waitText("Expenses (2)")
+        scrollTo("Expenses (2)")
         assertEquals(listOf("home", "trip/{id}"), stack())
     }
 

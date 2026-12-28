@@ -33,8 +33,8 @@ data class UiPrefs(
     val showPaise: Boolean = true,
     val defaultCurrency: String = "INR",
     val homeCity: String = "",
-    /** After each photo, open the camera again for the next bill. */
-    val batchScan: Boolean = true,
+    /** Opt-in: after each photo, open the camera again for the next bill. Off = one photo, then back to the claim. */
+    val batchScan: Boolean = false,
     val reminders: Boolean = true,
     /** Folder (SAF tree URI) for the weekly automatic backup; empty = off. */
     val backupFolder: String = "",
@@ -49,6 +49,9 @@ data class UiPrefs(
     /** v2.4: keep every claim on the team server, also unshared ones (off until the person turns it on). */
     val saveAllClaims: Boolean = false,
 )
+
+/** Renamed in 2.5: the old "ui_batch_scan" was saved as on for everyone, whether or not they had chosen it. */
+private const val KEY_BATCH_SCAN = "ui_batch_scan_optin"
 
 /** Small key-value store for the profile and app settings (all on-device). */
 class Prefs(context: Context) {
@@ -111,7 +114,7 @@ class Prefs(context: Context) {
         textScale = sp.getFloat("ui_text_scale", 1f), reduceMotion = sp.getBoolean("ui_reduce_motion", false),
         indianGrouping = sp.getBoolean("ui_indian", true), showPaise = sp.getBoolean("ui_paise", true),
         defaultCurrency = sp.getString("ui_currency", "INR")!!, homeCity = sp.getString("ui_home_city", "")!!,
-        batchScan = sp.getBoolean("ui_batch_scan", true), reminders = sp.getBoolean("ui_reminders", true),
+        batchScan = sp.getBoolean(KEY_BATCH_SCAN, false), reminders = sp.getBoolean("ui_reminders", true),
         backupFolder = sp.getString("ui_backup_folder", "")!!, lastAutoBackup = sp.getLong("ui_last_backup", 0L), backupNudgeSnoozedUntil = sp.getLong("ui_backup_snooze", 0L),
         appLock = sp.getBoolean("ui_app_lock", false), hideInRecents = sp.getBoolean("ui_hide_recents", true), blockScreenshots = sp.getBoolean("ui_block_screens", false),
         saveAllClaims = sp.getBoolean("ui_save_all", false),
@@ -124,7 +127,7 @@ class Prefs(context: Context) {
         val n = change(_ui.value)
         sp.edit().putString("ui_theme", n.theme).putString("ui_accent", n.accent).putFloat("ui_text_scale", n.textScale)
             .putBoolean("ui_reduce_motion", n.reduceMotion).putBoolean("ui_indian", n.indianGrouping).putBoolean("ui_paise", n.showPaise)
-            .putString("ui_currency", n.defaultCurrency).putString("ui_home_city", n.homeCity.trim()).putBoolean("ui_batch_scan", n.batchScan)
+            .putString("ui_currency", n.defaultCurrency).putString("ui_home_city", n.homeCity.trim()).putBoolean(KEY_BATCH_SCAN, n.batchScan)
             .putBoolean("ui_reminders", n.reminders).putString("ui_backup_folder", n.backupFolder).putLong("ui_last_backup", n.lastAutoBackup).putLong("ui_backup_snooze", n.backupNudgeSnoozedUntil)
             .putBoolean("ui_app_lock", n.appLock).putBoolean("ui_hide_recents", n.hideInRecents).putBoolean("ui_block_screens", n.blockScreenshots).putBoolean("ui_save_all", n.saveAllClaims).apply()
         _ui.value = readUi()

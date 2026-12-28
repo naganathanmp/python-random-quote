@@ -126,7 +126,7 @@ fun DefaultsCard() {
         OutlinedTextField(city, { city = it.take(40); c.prefs.updateUi { u -> u.copy(homeCity = city) } }, label = { Text("Home city (e.g. Bengaluru)") },
             supportingText = { Text("Pre-fills new claims; a claim in your home city gets a reminder to check your travel policy.") },
             singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-        SettingLine("Batch scanning", "After each bill photo, the camera opens again for the next one") {
+        SettingLine("Batch scanning", "Off: the camera closes after each photo. On: it opens again for the next bill until you press Back") {
             Switch(ui.batchScan, { v -> c.prefs.updateUi { it.copy(batchScan = v) } }, modifier = Modifier.semantics { contentDescription = "Batch scanning" })
         }
         SettingLine("Reminders", "Claim not submitted 7 days after the trip · bills still to review") {
