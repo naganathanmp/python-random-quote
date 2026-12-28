@@ -96,6 +96,7 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
         }
         item { AppearanceCard() }
         item { DefaultsCard() }
+        item { SplitsCard() }
         item { AiSettingsCard() }
         item {
             SectionCard(title = "Team & documents") {

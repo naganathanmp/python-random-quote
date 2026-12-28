@@ -18,6 +18,15 @@ project and the data; nothing goes to the app's developer.
    It creates the tables, row-level security (each person sees only projects they own or were
    invited to), the invite function and a private `bills` storage bucket. It is safe to run again.
 
+### Personal splits (optional, app v2.6)
+
+To let a group of teammates see the same personal-split balances, also run
+[`splits-setup.sql`](splits-setup.sql) in the SQL Editor, after `supabase-setup.sql`. It only adds three
+tables (`split_groups`, `split_members`, `split_entries`) with their own rules and is safe to run again.
+Each person sees only the groups they made or joined; only the receiver can confirm a payment; and only
+the person themselves can change their UPI ID. The server's admin can see the data in the dashboard.
+`splits-test.sql` checks these rules on a scratch database; **don't run it on the live server.**
+
 ## 3. Sign-in e-mails
 
 1. **Authentication → URL Configuration**: set **Site URL** to `tareimburse://auth` and add

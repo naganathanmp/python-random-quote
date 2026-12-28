@@ -26,6 +26,45 @@ class FakeSupabase : Dispatcher() {
     private var clock = 0L
     var requests = 0
 
+    // ---------------------------------------------------------------- personal splits (server/splits-setup.sql)
+    val splitGroups = linkedMapOf<String, JSONObject>()
+    val splitMembers = linkedMapOf<String, JSONObject>()
+    val splitEntries = linkedMapOf<String, JSONObject>()
+    /** False: only the claims script was run on this server. */
+    var splitsSetUp = true
+
+    private fun splitOwner(u: User, g: String) = splitGroups[g]?.optString("owner") == u.id
+    private fun splitMember(u: User, g: String) = splitOwner(u, g) || splitMembers.values.any { it.optString("group_id") == g && it.optString("user_id") == u.id && it.optString("status") == "JOINED" }
+    private fun speaks(u: User, member: String) = splitMembers[member]?.let { it.isNull("user_id") || it.optString("user_id") == u.id } ?: false
+
+    /** The main rules of the real script; server/splits-test.sql checks the script itself on PostgreSQL. */
+    private fun writeSplit(u: User, table: String, row: JSONObject): MockResponse? {
+        val id = row.getString("id"); val ts = now()
+        val t = when (table) { "split_groups" -> splitGroups; "split_members" -> splitMembers; else -> splitEntries }
+        val cur = t[id]
+        when (table) {
+            "split_groups" -> if ((cur ?: row).optString("owner") != u.id) return err(403, "rls")
+            "split_members" -> {
+                val g = row.getString("group_id")
+                if (!splitOwner(u, g) && cur?.optString("user_id") != u.id) return err(403, "rls")
+                if (cur != null && !cur.isNull("user_id") && cur.optString("user_id") != u.id && cur.optString("upi_id") != row.optString("upi_id")) return err(400, "Only the person can change their own UPI ID")
+            }
+            else -> {
+                if (!splitMember(u, row.getString("group_id"))) return err(403, "rls")
+                val d = row.getJSONObject("data")
+                if (listOf("payers", "shares").flatMap { d.getJSONObject(it).keys().asSequence().toList() }.any { splitMembers[it]?.optString("group_id") != row.getString("group_id") }) return err(400, "Someone in the split is not in this group")
+                fun sum(k: String) = d.getJSONObject(k).let { o -> o.keys().asSequence().sumOf { m -> o.getLong(m) } }
+                if (sum("payers") != d.getLong("amount") || sum("shares") != d.getLong("amount")) return err(400, "The split does not add up to the amount")
+                val payee = d.getJSONObject("shares").keys().next(); val st = row.optString("status")
+                if (row.getString("kind") == "PAYMENT" && !speaks(u, payee) && (if (cur == null) st != "SENT" else st != cur.optString("status") || cur.optString("status") == "CONFIRMED" && row.optBoolean("deleted"))) return err(400, "Only the receiver can confirm a payment")
+            }
+        }
+        val n = cur ?: JSONObject().also { t[id] = it; if (table == "split_entries") it.put("created_by", u.id); if (table == "split_members") it.put("user_id", JSONObject.NULL) }
+        row.keys().forEach { k -> n.put(k, row.get(k)) }
+        n.put("updated_at", ts); if (table == "split_entries") n.put("updated_by", u.id)
+        return null
+    }
+
     /** When true, every write gets the same time (tests rows sharing a timestamp at a page boundary). */
     var freezeClock = false
     private fun now(): String { if (!freezeClock || clock == 0L) clock++; return "2026-11-25T10:00:00.%06d+00:00".format(clock) }
@@ -99,6 +138,15 @@ class FakeSupabase : Dispatcher() {
             return json(200, out)
         }
 
+        if (path == "/rest/v1/rpc/accept_split_invites") {
+            if (!splitsSetUp) return err(404, "Could not find the function public.accept_split_invites")
+            val b = JSONObject(body); val out = JSONArray()
+            splitMembers.values.filter { it.optString("contact") == u.contact && it.optString("status") == "INVITED" && (it.isNull("user_id") || it.optString("user_id") == u.id) }.forEach {
+                it.put("user_id", u.id).put("status", "JOINED").put("name", b.optString("my_name").ifBlank { it.optString("name") }).put("upi_id", b.optString("my_upi")).put("updated_at", now()); out.put(it.getString("group_id"))
+            }
+            return json(200, out)
+        }
+
         // v2.2 conditional bill save: same rules as row-level security; null when changed meanwhile or refused.
         if (path == "/rest/v1/rpc/ta_update_expense") {
             if (!conditionalSave) return err(404, "Could not find the function public.ta_update_expense")
@@ -113,6 +161,7 @@ class FakeSupabase : Dispatcher() {
         }
 
         val table = path.removePrefix("/rest/v1/")
+        if (table.startsWith("split_") && !splitsSetUp) return err(404, "Could not find the table")
         return when (request.method) {
             "GET" -> json(200, select(u, table, query))
             "POST" -> {
@@ -130,6 +179,9 @@ class FakeSupabase : Dispatcher() {
         val rows: List<JSONObject> = when (table) {
             "projects" -> projects.values.filter { isMember(u, it.getString("id")) }
             "project_members" -> members.filter { isMember(u, it.getString("project_id")) || it.optString("user_id") == u.id || it.optString("contact") == u.contact }
+            "split_groups" -> splitGroups.values.filter { splitMember(u, it.getString("id")) }
+            "split_members" -> splitMembers.values.filter { splitMember(u, it.getString("group_id")) }
+            "split_entries" -> splitEntries.values.filter { splitMember(u, it.getString("group_id")) }
             else -> tables.getValue(table).values.filter { isMember(u, it.getString("project_id")) }
         }
         var out = rows.filter { r ->
@@ -169,6 +221,7 @@ class FakeSupabase : Dispatcher() {
     }
 
     private fun write(u: User, table: String, row: JSONObject, prefer: String): MockResponse? {
+        if (table.startsWith("split_")) return writeSplit(u, table, row)
         val ts = now()
         when (table) {
             "projects" -> {

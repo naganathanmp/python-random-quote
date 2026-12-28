@@ -130,8 +130,9 @@ interface MessageDao {
 }
 
 @Database(
-    entities = [TripEntity::class, ExpenseEntity::class, AttachmentEntity::class, TripEventEntity::class, TravellerEntity::class, BillingEntity::class, MessageEntity::class],
-    version = 5, exportSchema = true,
+    entities = [TripEntity::class, ExpenseEntity::class, AttachmentEntity::class, TripEventEntity::class, TravellerEntity::class, BillingEntity::class, MessageEntity::class,
+        SplitGroup::class, SplitMember::class, SplitEntry::class],
+    version = 6, exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun trips(): TripDao
@@ -141,6 +142,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun travellers(): TravellerDao
     abstract fun billingEntities(): BillingEntityDao
     abstract fun messages(): MessageDao
+    abstract fun splits(): SplitDao
 
     companion object {
         const val NAME = "ta.db"

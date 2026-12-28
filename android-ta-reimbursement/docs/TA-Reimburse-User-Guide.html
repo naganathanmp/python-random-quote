@@ -366,6 +366,7 @@ footer{padding-block:34px 110px;color:var(--ink-2);font-size:.8rem}
         <div class="ticket-body">
           <h2>Everything the app can do</h2>
           <p>You don’t need all of these on day one. The first few are the everyday ones; the rest are there when a trip needs them.</p>
+          <div class="tip"><b>Coming in 2.6:</b> Personal splits. Share personal expenses with your team, see who owes whom, and pay in one tap through your own UPI app. It is off until you switch it on in Settings, and never becomes part of a client claim.</div>
           <div class="tip"><b>New in 2.4:</b> every bill file your team uploads now reaches every phone in the project, the app fetches the team’s latest bills before it makes a statement and tells you if a file is still missing, and you can keep all your claims on the team server and open them on another phone. <b>Everyone in the team should install 2.4.</b></div>
           <div class="tip"><b>New in 2.3:</b> a Privacy &amp; security section in Settings with an app lock (fingerprint, face or screen lock), claims hidden in recent apps, password-protected backups, “Delete all data”, and a check that your copy is the official one.</div>
           <div class="tip"><b>New in 2.2:</b> smoother screens (a double tap or a double Back no longer opens or closes two screens), imports that carry on after the app is closed, faster duplicate checks on long histories, a backup reminder, and team edits that are never silently overwritten.</div>
@@ -394,6 +395,7 @@ footer{padding-block:34px 110px;color:var(--ink-2);font-size:.8rem}
             <div class="f"><span class="ico">💰</span><h3>Budget &amp; daily limit</h3><p>Enter the approved budget and an optional daily limit. A progress bar shows how much is used and warns when you get close.</p></div>
             <div class="f"><span class="ico">🌍</span><h3>Foreign currency</h3><p>Trip abroad? Enter the bill in AED, USD, EUR… with the exchange rate. The statement shows it in ₹.</p></div>
             <div class="f"><span class="ico">🏢</span><h3>Split billing</h3><p>When a client wants bills charged to different entities, the app splits them evenly (or by %) without breaking any invoice, and makes one statement per entity.</p></div>
+            <div class="f"><span class="ico">🤲</span><h3>Personal splits (2.6)</h3><p>Settings → Optional features → Personal splits. Make a group, add what you spend together, and tap <b>Pay</b>: PhonePe, Google Pay or another UPI app opens with the person and amount filled in. Check the name, enter your PIN there, done. You can also send a request, and confirm when money arrives.</p></div>
             <div class="f"><span class="ico">📦</span><h3>Archive &amp; tracking</h3><p>After you submit, the claim is archived with its files. Mark it Approved or Reimbursed and see its full history.</p></div>
             <div class="f"><span class="ico">📈</span><h3>Insights</h3><p>See total claimed, reimbursed and pending, monthly trends, spend by head, unusually high bills and budget vs actual.</p></div>
           </div>
@@ -792,6 +794,10 @@ footer{padding-block:34px 110px;color:var(--ink-2);font-size:.8rem}
 
   /* ---------------- FAQ ---------------- */
   const faqs = [
+    ["How does one-tap UPI payment work?", "<p>Tap <b>Pay</b> in a Splits group. Your UPI app opens with the person, amount and note filled in. Check the name it shows, then enter your UPI PIN there. TA Reimburse never sees your PIN or bank account. The first time, you choose the UPI app and, if needed, type the person's UPI ID; after that it is one tap.</p>"],
+    ["My UPI app refused the payment. What now?", "<p>Nothing is recorded. Some UPI apps don't allow a payment to a personal UPI ID when another app starts it. Tap <b>Copy UPI ID and open app</b> and pay from inside your UPI app, or tap <b>Other ways</b> to choose another app or record cash.</p>"],
+    ["I paid, but the balance hasn't changed.", "<p>When the other person uses the app too, they are asked to check their bank and tap <b>Received</b>. The balance changes then. Until they do, the app shows the amount as sent, so you don't pay twice.</p>"],
+    ["Can personal splits end up in a client claim?", "<p>No. They are kept apart from claims and never appear in the Excel, PDF or ZIP. Your full backup file does include them.</p>"],
     ["The installation is blocked. What do I do?", `<ul><li>Make sure <b>Allow from this source</b> is on for Chrome / Files (install step 4).</li><li>If <b>Play Protect</b> blocks it: tap <b>More details → Install anyway</b> after the scan.</li><li>If a <b>security / antivirus app</b> blocks it: allow this install (or pause protection briefly), install, then turn protection back on.</li><li>Samsung “Auto Blocker”: switch it off for the install, then on again.</li></ul>`],
     ["“App not installed” error", `<p>Usually not enough storage space (free up ~100 MB), a broken download (download it again), or an older copy signed differently. Make sure you use the official link.</p>`],
     ["The app read the wrong amount or date", `<p>Just correct it on the review screen. Fields the app isn’t sure about say “Please verify”. Clear, flat, well-lit photos read best. Fill the frame with the bill and avoid shadows.</p>`],

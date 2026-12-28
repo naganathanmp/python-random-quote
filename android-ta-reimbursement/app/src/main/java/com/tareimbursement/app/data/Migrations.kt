@@ -97,5 +97,19 @@ object Migrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    /** v2.5 → v2.6: personal splits (three new tables; nothing existing changes). */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `split_groups` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uid` TEXT NOT NULL, `name` TEXT NOT NULL, `combine` INTEGER NOT NULL, `shared` INTEGER NOT NULL, `ownerUid` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, `deleted` INTEGER NOT NULL)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_split_groups_uid` ON `split_groups` (`uid`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `split_members` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `groupId` INTEGER NOT NULL, `uid` TEXT NOT NULL, `name` TEXT NOT NULL, `contact` TEXT NOT NULL, `userUid` TEXT NOT NULL, `upiId` TEXT NOT NULL, `status` TEXT NOT NULL, `isSelf` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, FOREIGN KEY(`groupId`) REFERENCES `split_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_split_members_groupId` ON `split_members` (`groupId`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_split_members_uid` ON `split_members` (`uid`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `split_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `groupId` INTEGER NOT NULL, `uid` TEXT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `paise` INTEGER NOT NULL, `epochDay` INTEGER NOT NULL, `category` TEXT NOT NULL, `note` TEXT NOT NULL, `mode` TEXT NOT NULL, `payers` TEXT NOT NULL, `shares` TEXT NOT NULL, `weights` TEXT NOT NULL, `status` TEXT NOT NULL, `ref` TEXT NOT NULL, `log` TEXT NOT NULL, `createdByUid` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `stamp` TEXT NOT NULL, FOREIGN KEY(`groupId`) REFERENCES `split_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_split_entries_groupId` ON `split_entries` (`groupId`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_split_entries_uid` ON `split_entries` (`uid`)")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 }

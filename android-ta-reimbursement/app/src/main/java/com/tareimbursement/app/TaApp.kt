@@ -90,7 +90,26 @@ class AppContainer(
     init {
         repo.onLocalChange = { scheduleSync(it) }
     }
+    // ------------------------------------------------------------ v2.6 personal splits
+    val splits = com.tareimbursement.app.data.SplitRepo(db, { prefs.profile.value.name }, { prefs.ui.value.upiId })
+    val splitSync by lazy {
+        com.tareimbursement.app.service.sync.SplitSync(splits, supabase, PrefsCursorStore(context), { prefs.ui.value.splits }, { prefs.profile.value.name }, { prefs.ui.value.upiId })
+    }
+    private val splitWait = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.Job?>()
+
+    /** Sends and fetches personal splits now; quietly does nothing when they are off or nobody is signed in. */
+    fun syncSplits(delayMs: Long = 0) {
+        if (!prefs.ui.value.splits || !supabase.signedIn) return
+        splitWait.getAndSet(appScope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            appScope.launch { try { splitSync.syncAll() } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("splits", "sync failed; will retry", e) } }
+        })?.cancel()
+    }
+
+    init { splits.onChange = { com.tareimbursement.app.service.sync.SyncWorker.soon(context); syncSplits(800) } }
+
     /** Files shared into the app from other apps, waiting for the user to pick a claim. */
+    val openSplits = kotlinx.coroutines.flow.MutableStateFlow(false)
     val pendingShared = kotlinx.coroutines.flow.MutableStateFlow<List<android.net.Uri>>(emptyList())
 }
 
@@ -116,6 +135,7 @@ class TaApp : Application() {
         if (container.supabase.signedIn) {
             com.tareimbursement.app.service.sync.SyncWorker.schedule(this)
             container.appScope.launch { try { container.sync.syncAll() } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "start-up sync failed", e) } }
+            container.syncSplits()
         }
         // Clean stale import staging / restore leftovers and old camera captures (> 2 days).
         try {

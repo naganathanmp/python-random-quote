@@ -20,8 +20,8 @@ android {
         applicationId = "com.tareimbursement.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 14
-        versionName = "2.5.0"
+        versionCode = 15
+        versionName = "2.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Real phones only (ARM); keeps the ML Kit OCR native library small.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -98,6 +98,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     // Digital signatures (CMS / PAdES) for generated documents
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+    // QR codes for UPI payment requests (encoder only, works offline)
+    implementation("com.google.zxing:core:3.5.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 

@@ -48,6 +48,17 @@ data class UiPrefs(
     val blockScreenshots: Boolean = false,
     /** v2.4: keep every claim on the team server, also unshared ones (off until the person turns it on). */
     val saveAllClaims: Boolean = false,
+    /** v2.6 Personal splits: shared spending that is never claimed. Off until switched on. */
+    val splits: Boolean = false,
+    val splitsTourSeen: Boolean = false,
+    val splitsNoticeSeen: Boolean = false,
+    val splitsUpi: Boolean = true,
+    val splitsReminders: Boolean = true,
+    /** My own UPI ID, shown to people who owe me. */
+    val upiId: String = "",
+    /** Package of the UPI app used last, for one-tap paying. */
+    val upiApp: String = "",
+    val lastSplitReminder: Long = 0L,
 )
 
 /** Renamed in 2.5: the old "ui_batch_scan" was saved as on for everyone, whether or not they had chosen it. */
@@ -118,6 +129,9 @@ class Prefs(context: Context) {
         backupFolder = sp.getString("ui_backup_folder", "")!!, lastAutoBackup = sp.getLong("ui_last_backup", 0L), backupNudgeSnoozedUntil = sp.getLong("ui_backup_snooze", 0L),
         appLock = sp.getBoolean("ui_app_lock", false), hideInRecents = sp.getBoolean("ui_hide_recents", true), blockScreenshots = sp.getBoolean("ui_block_screens", false),
         saveAllClaims = sp.getBoolean("ui_save_all", false),
+        splits = sp.getBoolean("splits_on", false), splitsTourSeen = sp.getBoolean("splits_tour", false), splitsNoticeSeen = sp.getBoolean("splits_notice", false),
+        splitsUpi = sp.getBoolean("splits_upi", true), splitsReminders = sp.getBoolean("splits_reminders", true),
+        upiId = sp.getString("splits_upi_id", "")!!, upiApp = sp.getString("splits_upi_app", "")!!, lastSplitReminder = sp.getLong("splits_last_reminder", 0L),
     )
     private val _ui = MutableStateFlow(readUi())
     /** Look & feel and defaults chosen in Settings. */
@@ -129,7 +143,9 @@ class Prefs(context: Context) {
             .putBoolean("ui_reduce_motion", n.reduceMotion).putBoolean("ui_indian", n.indianGrouping).putBoolean("ui_paise", n.showPaise)
             .putString("ui_currency", n.defaultCurrency).putString("ui_home_city", n.homeCity.trim()).putBoolean(KEY_BATCH_SCAN, n.batchScan)
             .putBoolean("ui_reminders", n.reminders).putString("ui_backup_folder", n.backupFolder).putLong("ui_last_backup", n.lastAutoBackup).putLong("ui_backup_snooze", n.backupNudgeSnoozedUntil)
-            .putBoolean("ui_app_lock", n.appLock).putBoolean("ui_hide_recents", n.hideInRecents).putBoolean("ui_block_screens", n.blockScreenshots).putBoolean("ui_save_all", n.saveAllClaims).apply()
+            .putBoolean("ui_app_lock", n.appLock).putBoolean("ui_hide_recents", n.hideInRecents).putBoolean("ui_block_screens", n.blockScreenshots).putBoolean("ui_save_all", n.saveAllClaims)
+            .putBoolean("splits_on", n.splits).putBoolean("splits_tour", n.splitsTourSeen).putBoolean("splits_notice", n.splitsNoticeSeen).putBoolean("splits_upi", n.splitsUpi)
+            .putBoolean("splits_reminders", n.splitsReminders).putString("splits_upi_id", n.upiId.trim()).putString("splits_upi_app", n.upiApp).putLong("splits_last_reminder", n.lastSplitReminder).apply()
         _ui.value = readUi()
         applyNumberStyle()
     }

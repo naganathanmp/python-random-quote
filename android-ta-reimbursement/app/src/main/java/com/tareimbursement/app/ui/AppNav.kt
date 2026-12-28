@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
@@ -54,6 +55,10 @@ object Routes {
     /** Team chat of a shared claim; [billUid] opens it focused on one bill ("Discuss this bill"). */
     fun chat(tripId: Long, billUid: String = "") = "chat/$tripId?bill=$billUid"
     fun team(tripId: Long) = "team/$tripId"
+    /** Personal splits (v2.6). */
+    fun split(id: Long) = "split/$id"
+    fun splitPeople(id: Long) = "split/$id/people"
+    fun splitExpense(id: Long, entry: Long) = "split/$id/expense/$entry"
     const val VERIFY = "verify"
     const val ACCOUNT = "account"
 }
@@ -92,16 +97,29 @@ fun AppNav(nav: NavHostController = rememberNavController()) {
             ChatScreen(it.arguments!!.getLong("id"), it.arguments!!.getString("bill").orEmpty(), nav)
         }
         composable("team/{id}", idArg) { TeamScreen(it.arguments!!.getLong("id"), nav) }
+        composable("split/{id}", idArg) { SplitGroupScreen(it.arguments!!.getLong("id"), nav) }
+        composable("split/{id}/people", idArg) { SplitPeopleScreen(it.arguments!!.getLong("id"), nav) }
+        composable("split/{id}/expense/{entry}", idArg + navArgument("entry") { type = NavType.LongType }) { SplitExpenseScreen(it.arguments!!.getLong("id"), it.arguments!!.getLong("entry"), nav) }
         composable(Routes.VERIFY) { VerifyScreen(nav) }
         composable(Routes.ACCOUNT) { AccountScreen(nav) }
         composable("profile") { ProfileScreen(onboarding = false, onBack = { nav.back() }, onDone = { nav.back() }) }
     }
     if (profile.isComplete) SharedFilesDialog(nav)
+    // A tapped Personal splits notification: back to the home screen, which then shows that tab.
+    val openSplits by c.openSplits.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(openSplits) { if (openSplits && nav.currentBackStackEntry?.destination?.route != Routes.HOME) nav.popBackStack(Routes.HOME, false) }
 }
+
+private const val SPLITS_TAB = 4
 
 @Composable
 fun HomeScreen(nav: NavHostController) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val c = LocalContext.current.container
+    val ui by c.prefs.ui.collectAsState()
+    val openSplits by c.openSplits.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(openSplits) { if (openSplits) { if (ui.splits) tab = SPLITS_TAB; c.openSplits.value = false } }
+    if (tab == SPLITS_TAB && !ui.splits) tab = 0
     // Each tab keeps its scroll position, search and filters when you switch away and back (v2.2).
     val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     // Back from Insights / Archive / Settings returns to Claims instead of closing the app.
@@ -109,8 +127,8 @@ fun HomeScreen(nav: NavHostController) {
     Scaffold(
         bottomBar = {
             NavigationBar {
-                listOf(
-                    Triple("Claims", Icons.Outlined.ReceiptLong, 0), Triple("Insights", Icons.Outlined.Analytics, 1),
+                listOfNotNull(
+                    Triple("Claims", Icons.Outlined.ReceiptLong, 0), if (ui.splits) Triple("Splits", Icons.Outlined.Group, SPLITS_TAB) else null, Triple("Insights", Icons.Outlined.Analytics, 1),
                     Triple("Archive", Icons.Outlined.Inventory2, 2), Triple("Settings", Icons.Outlined.Settings, 3),
                 ).forEach { (label, icon, i) ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, label) }, label = { Text(label) })
@@ -118,14 +136,18 @@ fun HomeScreen(nav: NavHostController) {
             }
         },
     ) { pad ->
-        val m = Modifier.padding(pad)
+        Column(Modifier.padding(pad)) {
+        SplitsNotice()
+        val m = Modifier.weight(1f)
         tabStates.SaveableStateProvider(tab) {
             when (tab) {
                 0 -> ClaimsScreen(nav, m)
                 1 -> InsightsScreen(nav, m)
                 2 -> ArchiveScreen(nav, m)
+                SPLITS_TAB -> SplitsScreen(nav, m)
                 else -> SettingsScreen(nav, m)
             }
+        }
         }
     }
 }

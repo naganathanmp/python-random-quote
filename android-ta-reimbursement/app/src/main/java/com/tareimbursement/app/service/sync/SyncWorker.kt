@@ -26,9 +26,11 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
     override suspend fun doWork(): Result {
         val c = applicationContext.container
         if (!c.supabase.signedIn) return Result.success()
+        // Personal splits have their own tables and errors: a problem there never holds up claims, or the other way round.
+        val splitsOk = try { notifySplits(applicationContext, c.splitSync.syncAll()); true } catch (e: ApiException) { e.code == 401 } catch (e: java.io.IOException) { false }
         return try {
             notify(applicationContext, c.sync.syncAll())
-            Result.success()
+            if (splitsOk) Result.success() else Result.retry()
         } catch (e: ApiException) {
             if (e.code == 401) Result.success() else Result.retry()
         } catch (e: Exception) { Result.retry() }
@@ -38,6 +40,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         private const val WORK = "team-sync"
         private const val SOON = "team-sync-soon"
         private const val CHANNEL = "team"
+        private const val SPLITS_CHANNEL = "splits"
 
         fun schedule(context: Context) {
             val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
@@ -57,6 +60,19 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
                 WorkManager.getInstance(context).enqueueUniqueWork(SOON, androidx.work.ExistingWorkPolicy.KEEP, req)
             } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "background upload not scheduled", e) }
+        }
+
+        /** Requests and payments between teammates - never amounts. */
+        fun notifySplits(context: Context, news: com.tareimbursement.app.service.sync.SplitNews) {
+            if (news.lines.isEmpty()) return
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(SPLITS_CHANNEL, "Personal splits", NotificationManager.IMPORTANCE_DEFAULT))
+            val pi = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN_SPLITS).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+            val n = NotificationCompat.Builder(context, SPLITS_CHANNEL).setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle("Personal splits")
+                .setContentText(news.lines.first()).setStyle(NotificationCompat.BigTextStyle().bigText(news.lines.take(5).joinToString("\n")))
+                .setAutoCancel(true).setContentIntent(pi).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
+            try { nm.notify(4203, n) } catch (_: SecurityException) { }
         }
 
         /** Short notification - names who wrote, never bill amounts or client data. */

@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) { handleShare(intent); handleSignInLink(intent) }
+        if (savedInstanceState == null) { handleShare(intent); handleSignInLink(intent); handleOpenSplits(intent) }
         val c = container
         WindowSecurity.apply(this, c.prefs.ui.value)
         // Follow the Privacy & security switches while the app is open.
@@ -57,7 +57,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handleShare(intent)
         handleSignInLink(intent)
+        handleOpenSplits(intent)
     }
+
+    /** A tapped Personal splits notification opens that tab. */
+    private fun handleOpenSplits(intent: Intent?) { if (intent?.action == OPEN_SPLITS) container.openSplits.value = true }
+
+    companion object { const val OPEN_SPLITS = "com.tareimbursement.app.OPEN_SPLITS" }
 
     /** tareimburse://auth#access_token=… from the sign-in e-mail: finish signing in to Team sharing. */
     internal fun handleSignInLink(intent: Intent?) {

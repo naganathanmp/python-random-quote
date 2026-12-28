@@ -11,6 +11,22 @@ project with your team through your firm's own server.
 "Install unknown apps" for your file manager / browser when Android asks. Android 10 or newer.
 v2.4.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
 
+## What's new in 2.6.0 - Personal splits, with one-tap UPI
+
+_Source only so far: the signed 2.6.0 APK is not published yet, and the current download is 2.4.0._
+
+**Share personal expenses with your team, apart from client claims.** Off by default: Settings →
+Optional features → **Personal splits**. It adds a Splits tab, a short tour and a notice that it is on.
+Nothing in it ever goes into a claim, the Excel or the PDF.
+
+- **Groups and expenses:** one or several payers; split equally, by amount, by percentage or by shares; categories, notes, history, and "Bring back" for deleted expenses.
+- **Who owes whom:** with "Fewer payments", which combines debts so fewer people have to pay.
+- **Pay in one tap:** "Pay ₹450.50 with PhonePe" opens your UPI app (PhonePe, Google Pay, Paytm, BHIM…) with the person and amount filled in. You enter the PIN there; TA Reimburse never sees it.
+- **If the UPI app refuses:** nothing is recorded, and you can copy the UPI ID, pay from inside the UPI app, or record cash. Some UPI apps don't allow payments to a personal UPI ID that start in another app.
+- **Ask for money:** a request appears in the other person's app with a Pay button, or goes out by WhatsApp/SMS with a QR code.
+- **Received / Not received:** when the receiver uses the app too, the balance changes only after they confirm. The server enforces this, and nobody else can change a joined member's UPI ID.
+- **Same balances on every phone:** needs Team sharing and one extra server script, [`server/splits-setup.sql`](server/splits-setup.sql). Without it, groups stay on your phone.
+
 ## What's new in 2.5.0 - scan once, review what's left
 
 _Source only so far: the signed 2.5.0 APK is not published yet, and the current download is 2.4.0._

@@ -52,10 +52,23 @@ class HousekeepingWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
         val c = applicationContext.container
         val ui = c.prefs.ui.value
         try { if (ui.reminders) remind(applicationContext, c.repo) } catch (e: Exception) { AppLog.w("reminders", "reminder check failed", e) }
+        if (ui.splits && ui.splitsReminders && System.currentTimeMillis() - ui.lastSplitReminder >= 3L * 24 * 3600 * 1000) {
+            try { remindSplits(applicationContext) } catch (e: Exception) { AppLog.w("splits", "reminder failed", e) }
+        }
         if (ui.backupFolder.isNotBlank() && System.currentTimeMillis() - ui.lastAutoBackup >= 6.5 * 24 * 3600 * 1000) {
             try { AutoBackup.run(applicationContext) } catch (e: Exception) { AppLog.w("backup", "weekly backup failed; will retry", e); return Result.retry() }
         }
         return Result.success()
+    }
+
+    /** Every third day while I owe someone; group names only, no amounts. */
+    private suspend fun remindSplits(ctx: Context) {
+        val c = ctx.container; val dao = c.splits.dao
+        val owing = dao.groups().filter { !it.deleted }.map { com.tareimbursement.app.data.SplitView(it, dao.members(it.id), dao.entries(it.id)) }
+            .filter { v -> v.self?.let { me -> v.debts.any { it.from == me.uid && v.left(it.from, it.to) > 0 } } == true }.map { it.group.name }
+        if (owing.isEmpty()) return
+        com.tareimbursement.app.service.sync.SyncWorker.notifySplits(ctx, com.tareimbursement.app.service.sync.SplitNews(listOf("You have an unpaid balance in ${owing.joinToString()}")))
+        c.prefs.updateUi { it.copy(lastSplitReminder = System.currentTimeMillis()) }
     }
 
     private suspend fun remind(ctx: Context, repo: Repository) {
