@@ -1,4 +1,4 @@
-# TA Reimburse: standards compliance (v2.4.0)
+# TA Reimburse: standards compliance (v2.7.0)
 
 This page maps the app to the main international standards for mobile app security,
 privacy, accessibility and Android quality. Every line names the code that provides the
@@ -63,7 +63,7 @@ independent tester, and measurement on real phones.
 | Foreground service type declared | ✅ | `dataSync` for the AI model download. |
 | Notification privacy | ✅ | `VISIBILITY_PRIVATE` |
 | Process death / restart safety | ✅ | Saved state on screens; queued imports and exports resume (v2.2). |
-| Automated tests and CI | ✅ | 123 Robolectric tests and lint on every push (`.github/workflows/android.yml`) |
+| Automated tests and CI | ✅ | 158 automated tests and lint on every push (`.github/workflows/android.yml`) |
 
 ## 4. Accessibility (WCAG 2.2 AA / Android accessibility guidelines)
 
@@ -73,7 +73,7 @@ independent tester, and measurement on real phones.
 | Touch targets ≥ 48 × 48 dp (WCAG 2.5.8; Android's guideline is stricter) | ✅ | Same test. v2.3 fixed the accent swatches, the "More details" row and the date fields. |
 | Text resizing (WCAG 1.4.4) | ✅ | Follows the phone's font size, plus an in-app text size setting (v2.1). |
 | Reduced motion (WCAG 2.3.3) | ✅ | Reduce motion setting (v2.1). |
-| Colour contrast (WCAG 1.4.3) | 🟡 | Material 3 colour roles are used throughout. A full contrast audit of the custom accents hasn't been done. |
+| Colour contrast (WCAG 1.4.3) | ✅ | `ContrastTest` checks 4.5:1 for the app's text and background pairs in every built-in accent, light and dark (v2.7). "My wallpaper" on Android 12+ uses the phone's own colours and isn't covered. |
 
 ## 5. Privacy law alignment: India, Digital Personal Data Protection Act 2023
 

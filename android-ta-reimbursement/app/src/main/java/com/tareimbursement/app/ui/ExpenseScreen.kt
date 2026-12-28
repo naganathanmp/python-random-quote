@@ -1,5 +1,11 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
@@ -37,7 +43,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CallMerge
+import androidx.compose.material.icons.automirrored.outlined.CallMerge
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -51,6 +57,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
@@ -59,7 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -283,16 +290,16 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
                 },
                 actions = {
                     if (!readOnly) {
-                        if (others.isNotEmpty()) IconButton(onClick = { mergeOpen = true }) { Icon(Icons.Outlined.CallMerge, "Merge into another expense") }
+                        if (others.isNotEmpty()) IconButton(onClick = { mergeOpen = true }) { Icon(Icons.AutoMirrored.Outlined.CallMerge, "Merge into another expense") }
                         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Delete expense") }
                     }
                 },
             )
         },
         bottomBar = {
-            if (!readOnly) Surface(tonalElevation = 3.dp) {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { leave(save = true) }, modifier = Modifier.weight(1f).height(50.dp)) { Text("Save draft") }
+            if (!readOnly) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { leave(save = true) }, modifier = Modifier.weight(1f).height(56.dp)) { Text("Save draft") }
                     Button(
                         onClick = {
                             tried = true
@@ -315,7 +322,7 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
                                 else if (!nav.back()) leaving = false
                             }
                         },
-                        modifier = Modifier.weight(1.4f).height(50.dp),
+                        modifier = Modifier.weight(1.4f).height(56.dp),
                     ) { Text("Confirm") }
                 }
             }
@@ -335,19 +342,18 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // --------------- documents
-            Text("Bill & supporting documents", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FormSection("Bill & supporting documents", Icons.AutoMirrored.Outlined.ReceiptLong) {
+            if (atts.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(atts, key = { it.id }) { a -> AttachmentTile(a, readOnly, c.repo.fileOf(a), onOpen = { nav.go(Routes.viewer(a.id)) },
                     onPrimary = { scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.repo.setPrimary(a.id) } }, onMove = { moveAtt = a.id }, onDelete = { scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.repo.deleteAttachment(a.id) } }, canMove = others.isNotEmpty()) }
-                if (!readOnly) item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = supportCamera, modifier = Modifier.width(150.dp)) { Icon(Icons.Outlined.AddAPhoto, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Photo") }
-                        OutlinedButton(onClick = { safeLaunch(ctxForLaunch) { supportPicker.launch(arrayOf("*/*")) } }, modifier = Modifier.width(150.dp)) { Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Files") }
-                    }
-                }
             }
-            if (jobs[c.jobs.importKey(e.tripId)] is JobState.Running) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!readOnly) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilledTonalButton(onClick = supportCamera, modifier = Modifier.weight(1f).height(48.dp)) { Icon(Icons.Outlined.AddAPhoto, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Photo") }
+                FilledTonalButton(onClick = { safeLaunch(ctxForLaunch) { supportPicker.launch(arrayOf("*/*")) } }, modifier = Modifier.weight(1f).height(48.dp)) { Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Files") }
+            }
+            if (jobs[c.jobs.importKey(e.tripId)] is JobState.Running) BusyBar()
             if (atts.isEmpty()) Text("No bill attached — this will be shown as a self-declared expense. Add a photo or file if you have one.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
             // --------------- AI reading, metadata date, trust check, duplicates in other claims
             BillNotices(e, readOnly, ackReason, { ackReason = it },
@@ -376,6 +382,7 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
             FoundOnBill(e.ocrText, e.amount, e.foreignAmount, e.date)
 
             // --------------- details
+            FormSection("Bill details", Icons.Outlined.EditNote) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DateField("Bill date *", dateValue, { if (!readOnly) date = it.toEpochDay() }, Modifier.weight(1f), isError = tried && date == null,
                     supporting = if (!e.dateConfident && e.dateEpochDay != null && !e.confirmed) "Please verify" else null)
@@ -390,7 +397,7 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
                 }, Modifier.weight(1f), enabled = !readOnly)
             }
             if (isMileage) {
-                Text("Own vehicle (no bill)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text("Own vehicle (no bill)", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(route, { route = it }, label = { Text("Route (e.g. Rammurthy Nagar, BLR to Hosur)") }, singleLine = true, readOnly = readOnly,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -442,9 +449,10 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
                 OutlinedTextField(billNo, { billNo = it }, label = { Text("Bill no.") }, singleLine = true, readOnly = readOnly, modifier = Modifier.weight(1f))
             }
 
+            }
+
             // --------------- accounting head
-            HorizontalDivider()
-            Text("Accounting head *", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            FormSection("Accounting head *", Icons.Outlined.Category) {
             val suggested = e.suggestedEnum
             if (suggested != null || e.suggestionReason.isNotBlank()) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
@@ -470,10 +478,9 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
             cat?.takeIf { it.restricted }?.let { Text("Note: ${it.guidance.trim()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
             ModeOfTravelField(mode, { if (!readOnly) mode = it }, isError = tried && mode.isBlank() && category != null && com.tareimbursement.app.core.RemarkWriter.mode(ExpenseCategory.fromName(category), e.ocrText, vendor).isBlank())
             if (tried && category == null) Text("Choose how this expense should be classified.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
 
-            if (split != SplitMode.NONE && ents.size >= 2) {
-                HorizontalDivider()
-                Text("Billed to client entity" + if (split == SplitMode.MANUAL) " *" else "", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            if (split != SplitMode.NONE && ents.size >= 2) FormSection("Billed to client entity" + if (split == SplitMode.MANUAL) " *" else "", Icons.Outlined.Business) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (split == SplitMode.AUTO) FilterChip(entityId == null, { if (!readOnly) entityId = null }, label = { Text("Auto (balanced)") })
                     ents.forEach { en -> FilterChip(entityId == en.id, { if (!readOnly) entityId = en.id }, label = { Text(en.label) }) }
@@ -484,14 +491,12 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
             }
 
             if (multi) {
-                HorizontalDivider()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Travellers' shares", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                FormSection("Travellers' shares", Icons.Outlined.Group, trailing = {
                     if (!readOnly) TextButton(onClick = {
                         val ids = shareMap.keys.ifEmpty { people.map { it.id }.toSet() }.toList()
                         shareText = ShareEdit.equal(amountValue ?: 0.0, people.map { it.id }.filter { it in ids })
                     }) { Text("Split equally") }
-                }
+                }) {
                 people.forEach { pe ->
                     val included = ShareEdit.has(shareText, pe.id)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -509,10 +514,11 @@ fun ExpenseScreen(expenseId: Long, nav: NavHostController) {
                 val sum = shareMap.values.sum()
                 Text("Shares total ${Fmt.inr(sum)} of ${Fmt.inr(amountValue)}" + if (!sharesOk && amountValue != null) " — must match the bill amount" else "",
                     style = MaterialTheme.typography.bodySmall, color = if (sharesOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+                }
             }
 
             if (e.ocrText.isNotBlank()) {
-                Row(Modifier.fillMaxWidth().clickable { showText = !showText }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { showText = !showText }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Text read from the bill", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                     Icon(if (showText) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
                 }
@@ -582,7 +588,7 @@ fun CategoryDropdown(value: ExpenseCategory?, onChange: (ExpenseCategory) -> Uni
             value = value?.label ?: "", onValueChange = {}, readOnly = true, isError = isError,
             label = { Text("All accounting heads") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
             leadingIcon = value?.let { { Icon(categoryIcon(it), null) } },
-            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(open, { open = false }) {
             ExpenseCategory.entries.forEach { cat ->
@@ -634,7 +640,7 @@ private fun ModeOfTravelField(value: String, onChange: (String) -> Unit, isError
     ExposedDropdownMenuBox(open, { open = it }) {
         OutlinedTextField(value, onChange, label = { Text("Mode of travel – mandatory") }, singleLine = true, isError = isError,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable))
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable))
         ExposedDropdownMenu(open, { open = false }) {
             TravelMode.options.forEach { m -> DropdownMenuItem(text = { Text(m) }, onClick = { onChange(m); open = false }) }
         }

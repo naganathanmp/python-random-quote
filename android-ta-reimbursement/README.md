@@ -11,6 +11,22 @@ project with your team through your firm's own server.
 "Install unknown apps" for your file manager / browser when Android asks. Android 10 or newer.
 v2.4.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
 
+## What's new in 2.7.0 - a new look
+
+_Source only so far: the signed 2.7.0 APK is not published yet, and the current download is 2.4.0._
+
+Built on Google's current Material 3 Expressive design, with the open-source
+[UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) design guide (MIT) as the reference.
+
+- **One clear amount per screen:** a summary card on top, then grouped cards. Every button keeps its name, so nothing has to be relearned.
+- **Scan stays within reach:** beside "Generate TA statement" at the bottom of a claim. It no longer floats over the bill amounts.
+- **Forms in sections:** Assignment, Travel dates, Money, Travellers. Bills waiting for your check are amber.
+- **Submitted claims show their progress:** Sent, Approval, Money back, with one main next step.
+- **New default colours, navy and gold,** and IBM Plex Sans, whose digits line up in lists. Yellow and the other accents are still in Settings → Appearance; if you had yellow, pick it once more.
+- **Readable everywhere:** a test checks 4.5:1 text contrast for every accent in light and dark. Reduce motion makes every change instant.
+
+Font: IBM Plex Sans, SIL Open Font License 1.1 ([licence](docs/licenses/IBM-Plex-Sans-OFL.txt)).
+
 ## What's new in 2.6.0 - Personal splits, with one-tap UPI
 
 _Source only so far: the signed 2.6.0 APK is not published yet, and the current download is 2.4.0._

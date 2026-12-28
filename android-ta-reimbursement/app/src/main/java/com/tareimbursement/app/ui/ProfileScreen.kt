@@ -1,5 +1,7 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -64,30 +66,30 @@ fun ProfileScreen(onboarding: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
     ) { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (onboarding) {
-                Text("TA Reimburse", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(
-                    "Snap or upload your bills, review what was read, and get a ready-to-submit TA statement (Excel), one combined invoices PDF and renamed receipts. Everything is processed and stored only on this phone.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text("These details appear on every TA statement.", style = MaterialTheme.typography.titleSmall)
+                HeroCard("Travel claims, sorted", "TA Reimburse") {
+                    Text("Snap or upload your bills, review what was read, and get a ready-to-submit TA statement (Excel), one combined invoices PDF and renamed receipts. Everything is processed and stored only on this phone.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onHeroMuted, modifier = Modifier.padding(top = 8.dp))
+                }
             }
             fun cap() = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+            FormSection("About you", Icons.Outlined.Person, "These details appear on every TA statement.") {
             OutlinedTextField(name, { name = it }, label = { Text("Full name *") }, singleLine = true, isError = tried && name.isBlank(), keyboardOptions = cap(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(code, { code = it }, label = { Text("Employee code *") }, singleLine = true, isError = tried && code.isBlank(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(designation, { designation = it }, label = { Text("Designation") }, singleLine = true, keyboardOptions = cap(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(department, { department = it }, label = { Text("Department / Division") }, singleLine = true, keyboardOptions = cap(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(base, { base = it }, label = { Text("Base location") }, singleLine = true, keyboardOptions = cap(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(org, { org = it }, label = { Text("Organisation / firm name (statement heading)") }, singleLine = true, keyboardOptions = cap(), modifier = Modifier.fillMaxWidth())
+            }
+            FormSection("E-mail", Icons.Outlined.Email, "Used when you send a statement from the app") {
             val mailKb = KeyboardOptions(keyboardType = KeyboardType.Email)
             OutlinedTextField(email, { email = it.trim() }, label = { Text("Your e-mail") }, singleLine = true, isError = !emailOk(email), keyboardOptions = mailKb, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(approver, { approver = it.trim() }, label = { Text("Send claims to (approver / accounts e-mail)") }, singleLine = true, isError = !emailOk(approver), keyboardOptions = mailKb,
                 supportingText = { Text("Pre-filled when you e-mail a statement. Separate several with commas.") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(cc, { cc = it.trim() }, label = { Text("CC (optional)") }, singleLine = true, isError = !emailOk(cc), keyboardOptions = mailKb, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
+            }
             Button(
                 onClick = {
                     tried = true
@@ -96,7 +98,7 @@ fun ProfileScreen(onboarding: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
                         onDone()
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text(if (onboarding) "Get started" else "Save") }
             if (tried && (name.isBlank() || code.isBlank())) Text("Name and employee code are required.", color = MaterialTheme.colorScheme.error)
         }

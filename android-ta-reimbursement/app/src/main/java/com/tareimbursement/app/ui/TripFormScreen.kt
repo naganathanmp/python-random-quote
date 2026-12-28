@@ -1,5 +1,12 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -118,9 +125,10 @@ fun TripFormScreen(tripId: Long?, nav: NavHostController) {
     ) { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val words = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+            FormSection("Assignment", Icons.Outlined.WorkOutline, "Shown at the top of the TA statement") {
             OutlinedTextField(title, { title = it }, label = { Text("Project / assignment name *") }, singleLine = true, isError = tried && title.isBlank(), keyboardOptions = words, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(client, { client = it }, label = { Text("Client name *") }, singleLine = true, isError = tried && client.isBlank(), keyboardOptions = words, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(code, { code = it }, label = { Text("Project / engagement code *") }, singleLine = true, isError = tried && code.isBlank(),
@@ -128,10 +136,19 @@ fun TripFormScreen(tripId: Long?, nav: NavHostController) {
             OutlinedTextField(location, { location = it }, label = { Text("Client location visited *") }, singleLine = true, isError = tried && location.isBlank(), keyboardOptions = words, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(purpose, { purpose = it }, label = { Text("Nature of audit *") }, singleLine = true, isError = tried && purpose.isBlank(),
                 keyboardOptions = words, modifier = Modifier.fillMaxWidth())
+            }
+            FormSection("Travel dates & tickets", Icons.Outlined.CalendarMonth) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DateField("From *", start?.let { LocalDate.ofEpochDay(it) }, { start = it.toEpochDay(); if (end == null || end!! < start!!) end = start }, Modifier.weight(1f))
                 DateField("To *", end?.let { LocalDate.ofEpochDay(it) }, { end = it.toEpochDay() }, Modifier.weight(1f), isError = periodError, supporting = if (periodError) "Before start" else null)
             }
+            Text("To & fro tickets booked by", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BookedByField("Onward", onward, { onward = it }, Modifier.weight(1f))
+                BookedByField("Return", returnBy, { returnBy = it }, Modifier.weight(1f))
+            }
+            }
+            FormSection("Money", Icons.Outlined.Payments, "Leave blank what doesn't apply") {
             MoneyField("Advance received (if any)", advance, { advance = it }, isError = advanceValue == null, supporting = "Deducted to show the net amount payable / refundable.")
             MoneyField("Approved budget (optional)", budget, { budget = it }, isError = budgetError,
                 supporting = "Overall amount approved by the partner — tracked against actual spend.")
@@ -145,29 +162,21 @@ fun TripFormScreen(tripId: Long?, nav: NavHostController) {
                 modifier = Modifier.fillMaxWidth())
             if (currency != "INR") Text("New bills default to $currency; each bill can have its own currency and exchange rate. The statement is in ₹.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("To & fro tickets booked by", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BookedByField("Onward", onward, { onward = it }, Modifier.weight(1f))
-                BookedByField("Return", returnBy, { returnBy = it }, Modifier.weight(1f))
             }
+            SectionCard {
             OutlinedTextField(comments, { comments = it }, label = { Text("Comments (optional)") },
                 supportingText = { Text("E.g. a team member joined directly from another client location.") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth(), minLines = 2)
 
-            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            Text("Travellers", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            FormSection("Travellers", Icons.Outlined.Group) {
             Text("You: ${profile.name} (${profile.employeeCode}). Add everyone travelling — the claim covers all, and each bill records every person's share.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TravellerRows(coTravellers) { coTravellers = it }
 
-            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Split billing across client entities", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    Text("For clients that bill different entities / project codes for the same trip.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                androidx.compose.material3.Switch(splitOn, { splitOn = it })
             }
+            FormSection("Split billing", Icons.Outlined.Business, "For clients that bill different entities / project codes for the same trip.",
+                trailing = { androidx.compose.material3.Switch(splitOn, { splitOn = it }, modifier = Modifier.semantics { contentDescription = "Split billing across client entities" }) }) {
             if (splitOn) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.FilterChip(splitAuto, { splitAuto = true }, label = { Text("Auto split") })
@@ -177,6 +186,7 @@ fun TripFormScreen(tripId: Long?, nav: NavHostController) {
                      else "Choose the client entity on each bill.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 EntityRows(entityRows, showShare = splitAuto) { entityRows = it }
                 splitError?.let { if (tried) Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
             }
             if (tried && !valid) Text("Please fill the required fields (*).", color = MaterialTheme.colorScheme.error)
             Button(
@@ -207,7 +217,7 @@ fun TripFormScreen(tripId: Long?, nav: NavHostController) {
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text(if (tripId == null) "Create claim" else "Save changes") }
         }
     }

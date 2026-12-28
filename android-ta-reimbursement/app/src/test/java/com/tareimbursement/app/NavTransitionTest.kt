@@ -84,7 +84,7 @@ class NavTransitionTest {
     private fun openClaim() {
         waitText("Nav Audit")
         rule.onNodeWithText("Nav Audit").performClick()
-        waitText("Expenses (2)")
+        scrollTo("Expenses (2)")
     }
 
     private fun openFirstBill() {
@@ -98,7 +98,7 @@ class NavTransitionTest {
         waitText("Nav Audit")
         // Two taps 60 ms apart, sent as one gesture so the second lands before the screen changes.
         rule.onNodeWithText("Nav Audit").performTouchInput { click(); advanceEventTime(60); click() }
-        waitText("Expenses (2)")
+        scrollTo("Expenses (2)")
         rule.waitForIdle()
         assertEquals("one claim screen on the stack: ${stack()}", 1, stack().count { it.startsWith("trip/") })
     }
@@ -141,7 +141,7 @@ class NavTransitionTest {
         // A profile change used to swap the start screen and rebuild the stack, dropping the claim.
         app.container.prefs.saveProfile(Profile(name = "Ravi K", employeeCode = "E1023"))
         rule.waitForIdle()
-        waitText("Expenses (2)")
+        scrollTo("Expenses (2)")
         assertEquals(listOf("home", "trip/{id}"), stack())
     }
 }

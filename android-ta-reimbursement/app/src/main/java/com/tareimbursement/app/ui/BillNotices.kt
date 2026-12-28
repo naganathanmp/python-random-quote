@@ -17,7 +17,6 @@ import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -50,8 +49,8 @@ fun BillNotices(
             }
         }
         when (e.aiState) {
-            "QUEUED" -> Notice(Icons.Outlined.AutoAwesome, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer,
-                "On-device AI is reading this bill… You can edit now; the AI never overwrites what you type.") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            "QUEUED" -> Notice(Icons.Outlined.AutoAwesome, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
+                "On-device AI is reading this bill… You can edit now; the AI never overwrites what you type.") { BusyBar() }
             "DONE", "FAILED" -> if (e.aiNote.isNotBlank()) Text("AI: ${e.aiNote}", style = MaterialTheme.typography.bodySmall,
                 color = if (e.aiNote.contains("verify")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -99,10 +98,10 @@ fun BillNotices(
 @Composable
 private fun Notice(icon: ImageVector, bg: Color, fg: Color, text: String, extra: @Composable () -> Unit = {}) {
     Card(colors = CardDefaults.cardColors(containerColor = bg)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Icon(icon, null, tint = fg); Spacer(Modifier.width(8.dp))
-                Text(text, style = MaterialTheme.typography.bodySmall, color = fg)
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = fg)
             }
             extra()
         }

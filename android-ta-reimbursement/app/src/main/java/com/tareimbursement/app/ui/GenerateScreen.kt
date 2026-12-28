@@ -1,5 +1,7 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.foundation.layout.heightIn
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -52,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.tareimbursement.app.AppContainer
@@ -113,11 +113,11 @@ fun GenerateScreen(tripId: Long, nav: NavHostController) {
         val warnings = issues?.filter { !it.blocking }.orEmpty()
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val total = expenses.sumOf { it.amount ?: 0.0 }
-            SectionCard(title = "${t.title} · ${t.claimNumber}") {
-                Row {
-                    Stat("Bills", expenses.size.toString(), Modifier.weight(0.6f))
-                    Stat("Total", Fmt.inr(total), Modifier.weight(1f))
-                    Stat(if (total - t.advance >= 0) "Net payable" else "Refundable", Fmt.inr(kotlin.math.abs(total - t.advance)), Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
+            HeroCard(if (total - t.advance >= 0) "Net payable" else "Refundable", Fmt.inr(kotlin.math.abs(total - t.advance)), above = "${t.title} · ${t.claimNumber}") {
+                Row(Modifier.padding(top = 16.dp)) {
+                    HeroStat("Bills", expenses.size.toString(), Modifier.weight(0.6f))
+                    HeroStat("Total", Fmt.inr(total), Modifier.weight(1f))
+                    HeroStat("Advance", Fmt.inr(t.advance), Modifier.weight(1f))
                 }
             }
 
@@ -133,36 +133,34 @@ fun GenerateScreen(tripId: Long, nav: NavHostController) {
                      else "Assigned manually on each bill; each entity gets its own statement and PDF.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (t.shared) TeamFilesNote(tripId, showComplete = true)
-            if (issues == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (blocking.isNotEmpty()) SectionCard(title = "Fix before generating") {
+            if (issues == null) BusyBar()
+            if (blocking.isNotEmpty()) SectionCard(title = "Fix before generating", icon = Icons.Outlined.ErrorOutline) {
                 blocking.forEach { IssueRow(it, true) { it.expenseId?.let { id -> nav.go(Routes.expense(id)) } } }
             }
-            if (warnings.isNotEmpty()) SectionCard(title = "Please double-check") {
+            if (warnings.isNotEmpty()) SectionCard(title = "Please double-check", icon = Icons.Outlined.Info) {
                 warnings.forEach { IssueRow(it, false) { it.expenseId?.let { id -> nav.go(Routes.expense(id)) } } }
             }
-            if (issues != null && issues!!.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary); Spacer(Modifier.width(8.dp))
-                Text("All bills reviewed — ready to generate.", style = MaterialTheme.typography.bodyMedium)
+            if (issues != null && issues!!.isEmpty()) SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(Icons.Outlined.CheckCircle, 40.dp, MaterialTheme.colorScheme.successContainer, MaterialTheme.colorScheme.onSuccessContainer); Spacer(Modifier.width(14.dp))
+                    Text("All bills reviewed — ready to generate.", style = MaterialTheme.typography.bodyLarge)
+                }
             }
 
             when (gen) {
-                is JobState.Running -> SectionCard { Text(gen.message); Spacer(Modifier.height(8.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                is JobState.Running -> SectionCard { Text(gen.message); Spacer(Modifier.height(8.dp)); BusyBar() }
                 is JobState.Failed -> Text("Could not generate: ${gen.message}", color = MaterialTheme.colorScheme.error)
                 else -> {}
             }
 
-            Button(
-                onClick = { c.jobs.startGenerate(tripId, c.prefs.profile.value.toEmployee()) },
-                enabled = issues != null && blocking.isEmpty() && gen !is JobState.Running,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text(if (outputs != null) "Regenerate outputs" else "Generate Excel, PDF & receipts") }
+            val make = { c.jobs.startGenerate(tripId, c.prefs.profile.value.toEmployee()) }
+            val ready = issues != null && blocking.isEmpty() && gen !is JobState.Running
+            if (outputs != null) OutlinedButton(onClick = { make() }, enabled = ready, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Regenerate outputs") }
+            else Button(onClick = { make() }, enabled = ready, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Generate Excel, PDF & receipts") }
 
             if (outputs != null && gen !is JobState.Running) {
                 OutputsPanel(c, t, outputs)
-                Button(
-                    onClick = { confirmArchive = true }, modifier = Modifier.fillMaxWidth().height(50.dp),
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                ) { Icon(Icons.Outlined.Archive, null); Spacer(Modifier.width(8.dp)); Text("Mark completed & archive") }
+                Button(onClick = { confirmArchive = true }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Icon(Icons.Outlined.Archive, null); Spacer(Modifier.width(8.dp)); Text("Mark completed & archive") }
                 Text("Archiving locks the claim and keeps all outputs in the Archive for future reference. You can track approval & payment there.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -188,10 +186,11 @@ fun GenerateScreen(tripId: Long, nav: NavHostController) {
 
 @Composable
 private fun IssueRow(issue: ValidationIssue, blocking: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = issue.expenseId != null, onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = issue.expenseId != null, onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (blocking) Icons.Outlined.ErrorOutline else Icons.Outlined.Info, null, tint = if (blocking) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(issue.message, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.width(12.dp))
+        Text(issue.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (issue.expenseId != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -275,15 +274,7 @@ fun OutputsPanel(c: AppContainer, t: TripEntity, outputs: ClaimOutputs) {
 
 @Composable
 private fun OutputRow(f: File, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onOpen: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            Text("${f.name} · ${size(f.length())}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text("Open", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-    }
+    LinkRow(icon, label, "${f.name} · ${size(f.length())}", trailing = { Text("Open", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }, onClick = onOpen)
 }
 
 fun size(b: Long): String = when {
