@@ -105,7 +105,7 @@ class ScanAndReviewTest {
         assertFalse(app.container.prefs.ui.value.batchScan)
         val trip = claim(); val camera = FakeCamera(photos = 5)
         open(trip, camera)
-        rule.onNodeWithText("Scan bill").performClick()
+        rule.onNodeWithContentDescription("Scan bill").performClick()
         waitText("Bill captured")
         rule.waitForIdle()
         assertEquals(1, camera.launches)
@@ -116,8 +116,8 @@ class ScanAndReviewTest {
         app.container.prefs.updateUi { it.copy(batchScan = true) }
         val trip = claim(); val camera = FakeCamera(photos = 2)
         open(trip, camera)
-        rule.onNodeWithText("Scan bill").performClick()
-        rule.waitUntil(15_000) { rule.waitForIdle(); bills(trip).size == 2 }
+        rule.onNodeWithContentDescription("Scan bill").performClick()
+        rule.waitUntil(15_000) { bills(trip).size == 2 }
         assertEquals(3, camera.launches)       // two photos, then Back
     }
 

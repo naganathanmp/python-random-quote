@@ -87,7 +87,7 @@ object WindowSecurity {
  */
 object Integrity {
     /** SHA-256 of the publisher's release signing certificate. */
-    const val OFFICIAL_SIGNER = "b4ae02226e4d955b022797bed20583dc2124670399d60bf465b1d9d92b6990fd"
+    const val OFFICIAL_SIGNER = "c25786beca4e7f353dea6a429eba6ada72254e0b81bb58cb541a19645d4e26e4"
 
     enum class Status { OFFICIAL, DEVELOPMENT, UNOFFICIAL }
 

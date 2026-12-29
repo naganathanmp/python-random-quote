@@ -75,7 +75,7 @@ class V23SecurityTest {
         File(repo.attachmentDir(id), "bill.jpg").writeBytes(ByteArray(5000) { 7 })
         val bm = BackupManager(ctx, { diskDb }, password = { "S3cret-pass" }, iterations = fast)
         assertTrue(bm.protected)
-        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ByteArrayOutputStream().also { bm.backup(it) }.toByteArray() }
+        val bytes = ByteArrayOutputStream().also { bm.backup(it) }.toByteArray()
         assertTrue("file is encrypted", BackupCrypto.isEncrypted(bytes))
         assertFalse("trip title not readable in the file", String(bytes, Charsets.ISO_8859_1).contains("Locked trip"))
         repo.deleteTrip(id)

@@ -1,16 +1,5 @@
 package com.tareimbursement.app.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Close
 import android.content.Intent
 import android.os.Build
@@ -30,10 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,23 +51,21 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SettingLine(title: String, sub: String? = null, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        Spacer(Modifier.width(12.dp)); trailing()
+        trailing()
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Segments(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
-    // Material 3 connected button group: the picked one turns round and filled.
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { i, (v, label) ->
-            ToggleButton(checked = v == selected, onCheckedChange = { onPick(v) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = androidx.compose.ui.semantics.Role.RadioButton },
-                shapes = when (i) { 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes(); options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes(); else -> ButtonGroupDefaults.connectedMiddleButtonShapes() }) { Text(label, maxLines = 1) }
+            SegmentedButton(selected = v == selected, onClick = { onPick(v) }, shape = SegmentedButtonDefaults.itemShape(i, options.size)) { Text(label, maxLines = 1) }
         }
     }
 }
@@ -84,7 +75,7 @@ private fun Segments(options: List<Pair<String, String>>, selected: String, onPi
 fun AppearanceCard() {
     val c = LocalContext.current.container
     val ui by c.prefs.ui.collectAsState()
-    SectionCard(title = "Appearance", icon = Icons.Outlined.Palette) {
+    SectionCard(title = "Appearance") {
         Text("Theme", style = MaterialTheme.typography.bodyLarge)
         Segments(listOf("LIGHT" to "Light", "DARK" to "Dark", "SYSTEM" to "System"), ui.theme) { v -> c.prefs.updateUi { it.copy(theme = v) } }
         Text(if (ui.theme == "SYSTEM") "Follows your phone's dark mode setting." else "Always ${ui.theme.lowercase()}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
@@ -113,7 +104,7 @@ fun AppearanceCard() {
         Slider(value = ui.textScale, onValueChange = { v -> c.prefs.updateUi { it.copy(textScale = (Math.round(v * 10) / 10f)) } }, valueRange = 0.9f..1.3f, steps = 3,
             modifier = Modifier.semantics { contentDescription = "Text size" })
 
-        SettingLine("Reduce motion", if (ui.reduceMotion) "Screens change instantly" else "Short slides and fades") {
+        SettingLine("Reduce motion", if (ui.reduceMotion) "Screens change instantly" else "Quick 90 ms fades") {
             Switch(ui.reduceMotion, { v -> c.prefs.updateUi { it.copy(reduceMotion = v) } }, modifier = Modifier.semantics { contentDescription = "Reduce motion" })
         }
     }
@@ -125,7 +116,7 @@ fun DefaultsCard() {
     val c = LocalContext.current.container
     val ui by c.prefs.ui.collectAsState()
     var city by remember { mutableStateOf(ui.homeCity) }
-    SectionCard(title = "Numbers & defaults", icon = Icons.Outlined.Tune) {
+    SectionCard(title = "Numbers & defaults") {
         Text("Number format", style = MaterialTheme.typography.bodyLarge)
         Segments(listOf("IN" to "1,23,456", "INTL" to "123,456"), if (ui.indianGrouping) "IN" else "INTL") { v -> c.prefs.updateUi { it.copy(indianGrouping = v == "IN") } }
         SettingLine("Show paise", "Example: " + AmountWords.inr(123456.5, indian = ui.indianGrouping, paiseShown = ui.showPaise) + " · also in the PDF and Excel") {
@@ -159,7 +150,7 @@ fun AutoBackupCard() {
             Toast.makeText(ctx, "Weekly backup turned on", Toast.LENGTH_SHORT).show()
         }
     }
-    SectionCard(title = "Automatic backup", icon = Icons.Outlined.Schedule) {
+    SectionCard(title = "Automatic backup") {
         val on = ui.backupFolder.isNotBlank()
         Text(
             if (!on) "Off. Choose a folder (phone storage or Google Drive) and the app saves a backup ZIP there every week, keeping the last 4."

@@ -1,7 +1,5 @@
 package com.tareimbursement.app.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import android.Manifest
 import android.os.Build
 import android.widget.Toast
@@ -73,7 +71,7 @@ fun AiSettingsCard() {
         Toast.makeText(ctx, if (wifiOnly) "Download starts on Wi-Fi (${m.sizeLabel})" else "Downloading ${m.sizeLabel}…", Toast.LENGTH_LONG).show()
     }
 
-    SectionCard(title = "On-device AI", icon = Icons.Outlined.AutoAwesome) {
+    SectionCard(title = "On-device AI") {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("An open-source AI model runs on this phone to read each bill a second time (amount, date, nature, remarks) after the text scan. Nothing is sent to any AI service. You still confirm every bill.",
                 style = MaterialTheme.typography.bodySmall)

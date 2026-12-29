@@ -4,8 +4,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import com.tareimbursement.app.data.AppDatabase
@@ -41,21 +39,18 @@ class ClaimStatusDialogsTest {
         rule.setContent { TaTheme { AppNav(rememberNavController()) } }
         rule.waitUntil(10000) { rule.onAllNodesWithText("Archive").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Archive").performClick()
-        rule.waitUntil(10000) { try { rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(androidx.compose.ui.test.hasText("Probe")); true } catch (e: AssertionError) { false } }
+        rule.waitUntil(10000) { rule.onAllNodesWithText("Probe").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Probe").performClick()
-        rule.waitUntil(10000) { rule.onAllNodesWithText("Progress").fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithText("Net payable").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(androidx.compose.ui.test.hasText("Mark reimbursed"))
+        rule.waitUntil(10000) { rule.onAllNodesWithText("Mark reimbursed").fetchSemanticsNodes().isNotEmpty() }
         println("PROBE: on claim screen")
         rule.waitForIdle()
         println("PROBE: claim idle ok")
-        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(androidx.compose.ui.test.hasText("Mark approved"))
-        rule.onNodeWithText("Mark approved").performScrollTo().performClick()
+        rule.onNodeWithText("Mark approved").performClick()
         println("PROBE: clicked approve")
         rule.waitForIdle()
         println("PROBE: approve dialog idle ok")
         rule.onNodeWithText("Cancel").performClick()
-        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(androidx.compose.ui.test.hasText("Mark reimbursed"))
-        rule.onNodeWithText("Mark reimbursed").performScrollTo().performClick()
+        rule.onNodeWithText("Mark reimbursed").performClick()
         println("PROBE: clicked paid")
         rule.waitForIdle()
         println("PROBE: paid dialog idle ok")

@@ -95,7 +95,7 @@ class AccessibilityTest {
         waitText("A11y Audit"); rule.waitForIdle()
         problems += audit("Claims")
         rule.onNodeWithText("A11y Audit").performClick()
-        waitText("Total claimed"); rule.waitForIdle()
+        waitText("Expenses (1)"); rule.waitForIdle()
         problems += audit("Claim")
         rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("First Cafe"))
         rule.onNodeWithText("First Cafe").performClick()

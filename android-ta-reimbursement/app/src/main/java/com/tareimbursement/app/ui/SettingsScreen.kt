@@ -23,12 +23,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,7 +45,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.tareimbursement.app.BuildConfig
@@ -84,10 +88,10 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) restoreConfirm = uri }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageTitle("Settings") }
+        item { Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         item {
-            SectionCard {
-                LinkRow(Icons.Outlined.Person, profile.name, "${profile.employeeCode}${if (profile.designation.isNotBlank()) " · ${profile.designation}" else ""}\nClaims e-mailed to: ${profile.approverEmail.ifBlank { "not set" }}") { nav.go("profile") }
+            SectionCard(title = "Profile") {
+                SettingRow(Icons.Outlined.Person, profile.name, "${profile.employeeCode}${if (profile.designation.isNotBlank()) " · ${profile.designation}" else ""}\nClaims e-mailed to: ${profile.approverEmail.ifBlank { "not set" }}") { nav.go("profile") }
             }
         }
         item { AppearanceCard() }
@@ -96,27 +100,27 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
         item { AiSettingsCard() }
         item {
             SectionCard(title = "Team & documents") {
-                LinkRow(Icons.Outlined.Group, "Team sharing",
+                SettingRow(Icons.Outlined.Group, "Team sharing",
                     c.supabase.session?.let { "Signed in as ${it.contact}" } ?: "Share projects with your team, sync bills and chat") { nav.go(Routes.ACCOUNT) }
-                LinkRow(Icons.Outlined.Verified, "Verify a document", "Check the digital signature of a TA statement PDF or Excel") { nav.go(Routes.VERIFY) }
+                SettingRow(Icons.Outlined.Verified, "Verify a document", "Check the digital signature of a TA statement PDF or Excel") { nav.go(Routes.VERIFY) }
             }
         }
         item {
             SectionCard(title = "Policy limits") {
-                LinkRow(Icons.Outlined.Gavel, "Per-bill limits & own-vehicle rate", "Own vehicle ₹${Fmt.amountInput(c.prefs.mileageRate)}/km · " + if (limits.isEmpty()) "no per-bill limits set" else limits.entries.joinToString { "${it.key.shortLabel} ${Fmt.inr(it.value)}" }) { limitsOpen = true }
+                SettingRow(Icons.Outlined.Gavel, "Per-bill limits & own-vehicle rate", "Own vehicle ₹${Fmt.amountInput(c.prefs.mileageRate)}/km · " + if (limits.isEmpty()) "no per-bill limits set" else limits.entries.joinToString { "${it.key.shortLabel} ${Fmt.inr(it.value)}" }) { limitsOpen = true }
             }
         }
         item {
             SectionCard(title = "Backup & restore") {
-                LinkRow(Icons.Outlined.Backup, "Back up all data", if (c.backup.protected) "Saves every claim, bill, output and setting into one file, encrypted with your backup password."
+                SettingRow(Icons.Outlined.Backup, "Back up all data", if (c.backup.protected) "Saves every claim, bill, output and setting into one file, encrypted with your backup password."
                     else "Saves every claim, bill, output and setting into one ZIP file. It contains client data: keep it private, or set a backup password under Privacy & security.") {
                     safeLaunch(ctx) {
                         if (c.backup.protected) lockedBackupLauncher.launch("TA-Reimburse-backup-${LocalDate.now()}.tabackup")
                         else backupLauncher.launch("TA-Reimburse-backup-${LocalDate.now()}.zip")
                     }
                 }
-                LinkRow(Icons.Outlined.Restore, "Restore from backup", "Replaces the data on this phone with a backup file.") { safeLaunch(ctx) { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) } }
-                busy?.let { Text(it, style = MaterialTheme.typography.bodySmall); BusyBar() }
+                SettingRow(Icons.Outlined.Restore, "Restore from backup", "Replaces the data on this phone with a backup file.") { safeLaunch(ctx) { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) } }
+                busy?.let { Text(it, style = MaterialTheme.typography.bodySmall); LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
         }
         item { AutoBackupCard() }
@@ -213,5 +217,18 @@ fun SettingsScreen(nav: NavHostController, modifier: Modifier) {
             },
             dismissButton = { TextButton(onClick = { restoreConfirm = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

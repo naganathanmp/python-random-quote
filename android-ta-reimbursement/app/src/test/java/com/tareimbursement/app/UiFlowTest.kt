@@ -102,11 +102,10 @@ class UiFlowTest {
         rule.onNodeWithText("Add co-traveller", substring = true).performScrollTo().performClick()
         input("Co-traveller name", "Anita Rao")
         rule.onNodeWithText("Create claim").performScrollTo().performClick()
-        waitText("Total claimed")
-        scrollTo("Scan bill")
-        rule.onNodeWithText("Upload files").assertExists()
-        scrollTo("0% used")                       // budget card on the claim screen
+        waitText("0% used")                       // budget card on the claim screen
         waitText("No day is over the limit.")
+        rule.onNodeWithText("Scan bill").assertExists()
+        rule.onNodeWithText("Upload files").assertExists()
         val trips = runBlocking { app.container.repo.trips.all() }
         assertEquals(1, trips.size)
         assertEquals(2500.0, trips[0].advance, 0.0)
@@ -182,7 +181,7 @@ class UiFlowTest {
         rule.onNodeWithText("Share").assertExists()
         rule.onNodeWithText("Mark completed & archive").performScrollTo().performClick()
         rule.onNodeWithText("Complete & archive").performClick()
-        scrollTo("Mark reimbursed")
+        waitText("Mark reimbursed")
         assertEquals(ClaimStatus.SUBMITTED, runBlocking { c.repo.trips.get(tripId)!!.claimStatus })
         rule.onNodeWithText("Mark reimbursed").performClick()
         waitText("Reimbursement received")
@@ -195,12 +194,12 @@ class UiFlowTest {
         rule.onNodeWithContentDescription("Back").performClick()
         waitText("Insights")
         rule.onAllNodesWithText("Insights")[0].performClick()
-        scrollTo("Key insights")
+        waitText("Key insights")
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Spend by accounting head"))
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Claim timeline"))
         rule.onNodeWithText("Archive").performClick()
         waitText("Completed TA statements")
-        scrollTo("Stat Audit")
+        waitText("Stat Audit")
         rule.onNodeWithText("Settings").performClick()
         waitText("Appearance")
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Per-bill limits & own-vehicle rate"))
@@ -225,6 +224,7 @@ class UiFlowTest {
         start()
         waitText("Delete Audit")
         rule.onNodeWithText("Delete Audit").performClick()
+        waitText("Scan bill")
         scrollTo("Zzz Cafe")
         rule.onNodeWithText("Zzz Cafe").performClick()
         waitText("Bill & supporting documents")
@@ -254,7 +254,7 @@ class UiFlowTest {
         waitText("Delete Audit")
         rule.onNodeWithText("Delete Audit").performClick()
         // The claim says why team bills can't arrive while signed out; the bill list follows below it.
-        scrollTo("You are signed out of Team sharing")
+        waitText("You are signed out of Team sharing")
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Expenses (2)", substring = true))
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Zzz Cafe"))
         rule.onNodeWithText("Zzz Cafe").performClick()
@@ -262,10 +262,10 @@ class UiFlowTest {
         rule.onNodeWithContentDescription("Delete expense").performClick()
         rule.onNodeWithText("Delete").performClick()
         // Back on the claim, the bill is gone and the other one is still there.
-        scrollTo("You are signed out of Team sharing")
+        waitText("You are signed out of Team sharing", 5_000)
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Expenses (1)", substring = true))
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Zzz Cafe").fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithContentDescription("Scan another bill").assertExists()
+        rule.onNodeWithText("Scan bill").assertExists()
         assertEquals(1, runBlocking { c.repo.expenses.forTrip(tripId).size })
     }
 
@@ -313,7 +313,7 @@ class UiFlowTest {
         start()
         waitText("Swipe Audit")
         rule.onNodeWithText("Swipe Audit").performClick()
-        scrollTo("Expenses (2)")
+        waitText("Expenses (2)")
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("First Cafe"))
         rule.onNodeWithText("First Cafe").performClick()
         waitText("Bill 1 of 2")

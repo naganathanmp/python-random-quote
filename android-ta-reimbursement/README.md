@@ -7,31 +7,22 @@ Bills are read on the phone (text recognition + an optional open-source AI model
 phone). Internet is used only to download that AI model once and, if you turn it on, to share a
 project with your team through your firm's own server.
 
-**Install:** copy `release/TA-Reimburse-v2.4.0.apk` to your phone, open it and allow
-"Install unknown apps" for your file manager / browser when Android asks. Android 10 or newer.
-v2.4.0 installs over any earlier version and keeps existing claims (database upgraded automatically).
+**Install:** [download TA Reimburse 2, v2.6.1](release/TA-Reimburse-2-v2.6.1.apk), open it on your phone and allow
+"Install unknown apps" when Android asks. Android 10 or newer.
 
-**New here?** Start with the 11-page [quick guide (PDF)](docs/TA-Reimburse-Quick-Guide.pdf): install steps and your first claim, made for reading on a phone.
+**Used v2.4.0 or older?** v2.6.1 installs beside it as a separate app, because the old signing key was lost and Android
+refuses an update signed with another key. Don't uninstall the old app yet: back up there (Settings → Back up all data),
+restore in TA Reimburse 2 (Settings → Restore from backup), compare, then remove the old app.
 
-## What's new in 2.7.0 - a new look
+**New here?** Start with the 12-page [quick guide (PDF)](docs/TA-Reimburse-Quick-Guide.pdf): install steps and your first claim, made for reading on a phone.
 
-_Source only so far: the signed 2.7.0 APK is not published yet, and the current download is 2.4.0._
+## What's new in 2.6.1 - a separate app, with a new signing key
 
-Built on Google's current Material 3 Expressive design, with the open-source
-[UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) design guide (MIT) as the reference.
-
-- **One clear amount per screen:** a summary card on top, then grouped cards. Every button keeps its name, so nothing has to be relearned.
-- **Scan stays within reach:** beside "Generate TA statement" at the bottom of a claim. It no longer floats over the bill amounts.
-- **Forms in sections:** Assignment, Travel dates, Money, Travellers. Bills waiting for your check are amber.
-- **Submitted claims show their progress:** Sent, Approval, Money back, with one main next step.
-- **New default colours, navy and gold,** and IBM Plex Sans, whose digits line up in lists. Yellow and the other accents are still in Settings → Appearance; if you had yellow, pick it once more.
-- **Readable everywhere:** a test checks 4.5:1 text contrast for every accent in light and dark. Reduce motion makes every change instant.
-
-Font: IBM Plex Sans, SIL Open Font License 1.1 ([licence](docs/licenses/IBM-Plex-Sans-OFL.txt)).
+- Installs as **TA Reimburse 2** beside the older app, and takes over its claims from a backup file.
+- After a move, the app asks for the weekly backup folder again. It used to show weekly backup as on although it couldn't write to the old folder.
+- Everything from 2.5.0 and 2.6.0 below. The 2.7.0 redesign was tried and taken out again; it stays in the Git history (`9c0bed0`).
 
 ## What's new in 2.6.0 - Personal splits, with one-tap UPI
-
-_Source only so far: the signed 2.6.0 APK is not published yet, and the current download is 2.4.0._
 
 **Share personal expenses with your team, apart from client claims.** Off by default: Settings →
 Optional features → **Personal splits**. It adds a Splits tab, a short tour and a notice that it is on.
@@ -46,8 +37,6 @@ Nothing in it ever goes into a claim, the Excel or the PDF.
 - **Same balances on every phone:** needs Team sharing and one extra server script, [`server/splits-setup.sql`](server/splits-setup.sql). Without it, groups stay on your phone.
 
 ## What's new in 2.5.0 - scan once, review what's left
-
-_Source only so far: the signed 2.5.0 APK is not published yet, and the current download is 2.4.0._
 
 - **Fixed: the camera stayed open after a photo.** Batch scanning, which reopens the camera for the next bill,
   was on for everyone. It is now off unless you switch it on in Settings → Numbers & defaults.

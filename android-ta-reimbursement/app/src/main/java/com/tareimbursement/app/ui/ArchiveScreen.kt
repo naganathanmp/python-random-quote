@@ -1,6 +1,5 @@
 package com.tareimbursement.app.ui
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,14 +46,18 @@ fun ArchiveScreen(nav: NavHostController, modifier: Modifier) {
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            PageTitle("Archive", "Completed TA statements, with their files and payment history")
+            Column {
+                Text("Archive", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Completed TA statements with their outputs, approval and payment history.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         if (archived.isNotEmpty()) {
             item {
-                HeroCard("Total claimed", Fmt.inr(archived.sumOf { it.total })) {
-                    Row(Modifier.padding(top = 16.dp)) {
-                        HeroStat("Received so far", Fmt.inr(archived.sumOf { it.paidAmount ?: 0.0 }), Modifier.weight(1f))
-                        HeroStat("Claims", archived.size.toString(), Modifier.weight(1f))
+                SectionCard {
+                    Row {
+                        Stat("Claims", archived.size.toString(), Modifier.weight(0.7f))
+                        Stat("Total claimed", Fmt.inr(archived.sumOf { it.total }), Modifier.weight(1f))
+                        Stat("Received", Fmt.inr(archived.sumOf { it.paidAmount ?: 0.0 }), Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
                     }
                 }
             }

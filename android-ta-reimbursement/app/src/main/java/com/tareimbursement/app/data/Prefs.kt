@@ -24,8 +24,8 @@ data class Profile(
 data class UiPrefs(
     /** LIGHT, DARK or SYSTEM. */
     val theme: String = "SYSTEM",
-    /** NAVY, YELLOW, SAFFRON, TEAL, BLUE, VIOLET or WALLPAPER (Android 12+). */
-    val accent: String = "NAVY",
+    /** YELLOW, SAFFRON, TEAL, BLUE, VIOLET or WALLPAPER (Android 12+). */
+    val accent: String = "YELLOW",
     /** 0.9 small … 1.3 extra large; only inside the app. */
     val textScale: Float = 1f,
     val reduceMotion: Boolean = false,
@@ -120,10 +120,8 @@ class Prefs(context: Context) {
         set(v) { sp.edit().putFloat("mileage_rate", v.toFloat()).apply() }
 
     // ------------------------------------------------------------ v2.1 customisation
-    /** The 2.7 look has a new default. Yellow was the old default and is stored even if never chosen, so it is replaced once. */
-    private fun accent() = sp.getString("ui_accent", "NAVY")!!.let { if (it == "YELLOW" && !sp.getBoolean("ui_look_27", false)) "NAVY" else it }
     private fun readUi() = UiPrefs(
-        theme = sp.getString("ui_theme", "SYSTEM")!!, accent = accent(),
+        theme = sp.getString("ui_theme", "SYSTEM")!!, accent = sp.getString("ui_accent", "YELLOW")!!,
         textScale = sp.getFloat("ui_text_scale", 1f), reduceMotion = sp.getBoolean("ui_reduce_motion", false),
         indianGrouping = sp.getBoolean("ui_indian", true), showPaise = sp.getBoolean("ui_paise", true),
         defaultCurrency = sp.getString("ui_currency", "INR")!!, homeCity = sp.getString("ui_home_city", "")!!,
@@ -141,7 +139,7 @@ class Prefs(context: Context) {
 
     fun updateUi(change: (UiPrefs) -> UiPrefs) {
         val n = change(_ui.value)
-        sp.edit().putBoolean("ui_look_27", true).putString("ui_theme", n.theme).putString("ui_accent", n.accent).putFloat("ui_text_scale", n.textScale)
+        sp.edit().putString("ui_theme", n.theme).putString("ui_accent", n.accent).putFloat("ui_text_scale", n.textScale)
             .putBoolean("ui_reduce_motion", n.reduceMotion).putBoolean("ui_indian", n.indianGrouping).putBoolean("ui_paise", n.showPaise)
             .putString("ui_currency", n.defaultCurrency).putString("ui_home_city", n.homeCity.trim()).putBoolean(KEY_BATCH_SCAN, n.batchScan)
             .putBoolean("ui_reminders", n.reminders).putString("ui_backup_folder", n.backupFolder).putLong("ui_last_backup", n.lastAutoBackup).putLong("ui_backup_snooze", n.backupNudgeSnoozedUntil)

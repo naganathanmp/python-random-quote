@@ -171,7 +171,7 @@ class SecurityAndEmailTest {
         val disk = AppDatabase.build(ctx)
         val id = Repository(disk, ctx.filesDir).createTrip(TripEntity(title = "Keep me", clientName = "C", projectCode = "P", location = "L", purpose = "x", startEpochDay = 20000, endEpochDay = 20001))
         val bm = BackupManager(ctx, { disk })
-        val good = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ByteArrayOutputStream().also { bm.backup(it) }.toByteArray() }
+        val good = ByteArrayOutputStream().also { bm.backup(it) }.toByteArray()
 
         // 1. A database that isn't SQLite.
         val junkDb = zipOf("ta-backup.txt" to "x".toByteArray(), "db/ta.db" to "not a database".toByteArray())

@@ -70,7 +70,7 @@ class CrashResilienceTest {
         val people = runBlocking { rule.activity.container.repo.travellers.forTrip(tripNow.id) }
         assertEquals(listOf("Ravi Kumar", "Anita"), people.map { it.name })
         recreate()                                   // claim screen with budget card
-        rule.waitUntil(15_000) { try { rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(androidx.compose.ui.test.hasText("0% used", substring = true)); true } catch (e: AssertionError) { false } }
+        waitText("0% used")
 
         // v2.0 team screens: Team → Team sharing (sign in) and back.
         rule.onNodeWithContentDescription("Team").performClick()

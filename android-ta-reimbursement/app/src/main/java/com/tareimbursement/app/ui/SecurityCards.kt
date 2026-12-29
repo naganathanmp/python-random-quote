@@ -1,6 +1,5 @@
 package com.tareimbursement.app.ui
 
-import androidx.compose.material.icons.outlined.Shield
 import android.app.ActivityManager
 import android.content.Context
 import android.widget.Toast
@@ -116,7 +115,7 @@ fun PrivacySecurityCard() {
     var wipeOpen by remember { mutableStateOf(false) }
     var hasPassword by remember { mutableStateOf(c.backup.protected) }
     val secure = remember { AppLock.deviceSecure(ctx) }
-    SectionCard(title = "Privacy & security", icon = Icons.Outlined.Shield) {
+    SectionCard(title = "Privacy & security") {
         ToggleRow("App lock", if (secure) "Ask for your fingerprint, face or screen lock when you open the app, and after 1 minute away."
             else "Set a screen lock (PIN, pattern or password) in Android Settings first.", ui.appLock, enabled = secure || ui.appLock) { v ->
             c.prefs.updateUi { it.copy(appLock = v) }

@@ -1,9 +1,5 @@
 package com.tareimbursement.app.ui
 
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.Dns
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -140,7 +136,7 @@ fun AccountScreen(nav: NavHostController) {
                     "Only shared projects go to the team server, unless you turn on \"Save all my claims\" below.", style = MaterialTheme.typography.bodySmall)
             }
             item {
-                SectionCard(title = "1. Team server", icon = Icons.Outlined.Dns) {
+                SectionCard(title = "1. Team server") {
                     Text("Your firm's Supabase project (set up once by the admin - see the user guide). Paste the team server code from an invitation, or enter the URL and public anon key.",
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(code, { v -> code = v.trim(); ServerCode.decode(code)?.let { (u, k) -> url = u; key = k } }, label = { Text("Team server code (TA1:…)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -160,7 +156,7 @@ fun AccountScreen(nav: NavHostController) {
                 }
             }
             item {
-                SectionCard(title = "2. Sign in", icon = Icons.Outlined.Email) {
+                SectionCard(title = "2. Sign in") {
                     val s = c.supabase.session
                     if (signedIn && s != null) {
                         Text("Signed in as ${s.contact}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -220,7 +216,7 @@ private fun SaveAllCard() {
         c.prefs.updateUi { it.copy(saveAllClaims = on) }
         if (on) c.appScope.launch { try { c.sync.syncAll() } catch (e: Exception) { com.tareimbursement.app.service.AppLog.w("sync", "saving all claims failed; will retry", e) } }
     }
-    SectionCard(title = "3. Save all my claims on the server", icon = Icons.Outlined.CloudDone) {
+    SectionCard(title = "3. Save all my claims on the server") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Keep every claim on the server, also the ones I don't share", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             androidx.compose.material3.Switch(ui.saveAllClaims, { choose(it) }, modifier = Modifier.semantics { contentDescription = "Save all my claims on the server" })
@@ -246,7 +242,7 @@ fun TeamFilesNote(tripId: Long, showComplete: Boolean = false) {
         else -> null
     }
     if (alert != null) Text(alert, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-    else if (showComplete) Text("All bill files of this claim are on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.success)
+    else if (showComplete) Text("All bill files of this claim are on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
 }
 
 // ===================================================================== Team of a project
@@ -278,7 +274,7 @@ fun TeamScreen(tripId: Long, nav: NavHostController) {
         if (t == null) return@Scaffold
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!t.shared) item {
-                SectionCard(title = "Share this project", icon = Icons.Outlined.Group) {
+                SectionCard(title = "Share this project") {
                     Text("Invite the people travelling with you by e-mail or mobile number. Each of them adds their own bills on their phone; everyone sees the team's spend and can chat about bills. You stay the owner: you generate and submit the TA statement.",
                         style = MaterialTheme.typography.bodySmall)
                     if (!signedIn) OutlinedButton(onClick = { nav.go(Routes.ACCOUNT) }) { Text("Set up team sharing first") }
@@ -406,7 +402,7 @@ fun ChatScreen(tripId: Long, billUid: String, nav: NavHostController) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Team chat · ${trip?.title.orEmpty()}", maxLines = 1) }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) },
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+            Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(8.dp)) {
                     if (about.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("About: ${billLabel(about) ?: "a bill"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
@@ -496,7 +492,7 @@ fun VerifyScreen(nav: NavHostController) {
             items(results) { (name, v) ->
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Verified, null, tint = if (v.valid && v.coversWholeFile) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.error)
+                        Icon(Icons.Outlined.Verified, null, tint = if (v.valid && v.coversWholeFile) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(8.dp))
                         Text(name, style = MaterialTheme.typography.titleSmall)
                     }

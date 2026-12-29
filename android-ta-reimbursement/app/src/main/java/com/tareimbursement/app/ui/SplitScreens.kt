@@ -1,18 +1,5 @@
 package com.tareimbursement.app.ui
 
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.LocalTaxi
-import androidx.compose.material.icons.outlined.Hotel
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.Celebration
-import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.PieChartOutline
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -94,8 +81,8 @@ fun rupees(paise: Long): String {
     return s.replace("₹ ", "₹")
 }
 
-@Composable internal fun getsColor(): Color = MaterialTheme.colorScheme.success
-@Composable internal fun owesColor(): Color = MaterialTheme.colorScheme.tertiary
+@Composable internal fun getsColor(): Color = MaterialTheme.colorScheme.onSecondaryContainer
+@Composable internal fun owesColor(): Color = MaterialTheme.colorScheme.onTertiaryContainer
 
 @Composable
 private fun rememberViews(): List<SplitView>? {
@@ -128,7 +115,7 @@ fun SplitsCard() {
     var tour by rememberSaveable { mutableStateOf(false) }
     var upi by rememberSaveable { mutableStateOf(ui.upiId) }
     val run = rememberDoer()
-    SectionCard(title = "Optional features", icon = Icons.Outlined.Group) {
+    SectionCard(title = "Optional features") {
         SettingLine("Personal splits", "Share personal expenses with your team and settle by UPI. Never part of a claim.") {
             Switch(ui.splits, { v ->
                 c.prefs.updateUi { it.copy(splits = v, splitsNoticeSeen = false) }
@@ -199,20 +186,22 @@ fun SplitsScreen(nav: NavHostController, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { c.syncSplits() }
     if (views == null) return
     val total = views.sumOf { it.mine }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageTitle("Splits", "Personal expenses, never part of a claim.") }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("Splits", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         problem?.let { p -> item { Text(p, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
         if (views.isEmpty()) item {
             EmptyState(Icons.Outlined.Group, "No groups yet", "Make a group for a trip, a project or a flat, then add what you spend together.") { Button(onClick = { creating = true }) { Text("New group") } }
         } else {
             item {
-                HeroCard(if (total > 0) "Overall, you get back" else if (total < 0) "Overall, you owe" else "Overall", if (total == 0L) "All settled" else rupees(total))
+                SectionCard {
+                    Text(if (total > 0) "Overall, you get back" else if (total < 0) "Overall, you owe" else "Overall", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (total == 0L) "All settled" else rupees(total), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = if (total > 0) getsColor() else if (total < 0) owesColor() else MaterialTheme.colorScheme.onSurface)
+                }
             }
             items(views, key = { it.group.id }) { v ->
                 val asks = v.requests.count { it.from == v.self?.uid } + v.sent.count { it.to == v.self?.uid }
-                SectionCard(onClick = { nav.go(Routes.split(v.group.id)) }) {
+                SectionCard(Modifier.clickable { nav.go(Routes.split(v.group.id)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBadge(Icons.Outlined.Group, 44.dp); Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(v.group.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text("${v.people.size} people · ${v.expenses.size} expense${if (v.expenses.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -222,7 +211,7 @@ fun SplitsScreen(nav: NavHostController, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            item { FilledTonalButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("New group") } }
+            item { OutlinedButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) { Text("New group") } }
         }
     }
     if (creating) NewGroupDialog({ creating = false }) { id -> creating = false; nav.go(Routes.split(id)) }
@@ -307,7 +296,7 @@ fun SplitGroupScreen(groupId: Long, nav: NavHostController) {
         if (v == null) return@Scaffold
         val self = v.self?.uid.orEmpty()
         val owner = !v.group.shared || v.group.ownerUid == c.supabase.session?.userId
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (v.group.shared) problem?.let { p -> item { Text(p, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
             if (v.self?.status == "REMOVED") item { Text("You are no longer in this group. This is your last copy, and changes stay on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             else if (!v.group.shared) item {
@@ -338,26 +327,26 @@ fun SplitGroupScreen(groupId: Long, nav: NavHostController) {
                 }
             }
             item {
-                SectionCard(title = "Who owes whom", icon = Icons.Outlined.SwapHoriz) {
+                SectionCard(title = "Who owes whom") {
                     if (v.debts.isEmpty()) Text(if (v.expenses.isEmpty()) "Add your first expense." else "All settled.")
                     v.debts.sortedByDescending { (if (it.from == self) 2 else 0) + (if (it.to == self) 1 else 0) }.forEachIndexed { i, d ->
-                        if (i > 0) HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp))
                         val left = v.left(d.from, d.to)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (d.from == self) "You owe ${v.name(d.to)}" else "${v.name(d.from)} owes ${if (d.to == self) "you" else v.name(d.to)}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            Text(rupees(d.paise), style = MaterialTheme.typography.titleLarge, color = if (d.from == self) owesColor() else if (d.to == self) getsColor() else MaterialTheme.colorScheme.onSurface)
+                            Text(if (d.from == self) "You owe ${v.name(d.to)}" else "${v.name(d.from)} owes ${if (d.to == self) "you" else v.name(d.to)}", Modifier.weight(1f))
+                            Text(rupees(d.paise), fontWeight = FontWeight.Bold, color = if (d.from == self) owesColor() else if (d.to == self) getsColor() else MaterialTheme.colorScheme.onSurface)
                         }
                         if (left < d.paise) Text("${rupees(d.paise - left)} sent, waiting for ${if (d.to == self) "you" else v.name(d.to)} to confirm", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (d.from == self && left > 0) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { pay.start(d.to, left) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(pay.label(d.to, left), maxLines = 1) }
+                        if (d.from == self && left > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { pay.start(d.to, left) }, modifier = Modifier.weight(1f)) { Text(pay.label(d.to, left), maxLines = 1) }
                             TextButton(onClick = { pay.options(d.to, left) }) { Text("Other ways") }
                         }
-                        if (d.to == self && left > 0) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { pay.ask(d.from, left) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Send request", maxLines = 1) }
+                        if (d.to == self && left > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { pay.ask(d.from, left) }, modifier = Modifier.weight(1f)) { Text("Send request", maxLines = 1) }
                             TextButton(onClick = { pay.received(d.from, left) }) { Text("Mark received") }
                         }
                     }
-                    if (owner && v.people.size > 2) Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (owner && v.people.size > 2) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Fewer payments"); Text("Combine debts so fewer people have to pay", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -365,13 +354,12 @@ fun SplitGroupScreen(groupId: Long, nav: NavHostController) {
                     }
                 }
             }
-            item { FilledTonalButton(onClick = { nav.go(Routes.splitExpense(groupId, 0)) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text("Add expense") } }
-            if (v.expenses.isNotEmpty()) item { SectionHeader("Expenses") }
+            item { Button(onClick = { nav.go(Routes.splitExpense(groupId, 0)) }, modifier = Modifier.fillMaxWidth()) { Text("Add expense") } }
+            if (v.expenses.isNotEmpty()) item { Text("Expenses", style = MaterialTheme.typography.titleSmall) }
             items(v.expenses, key = { "e${it.id}" }) { e ->
                 val mine = (e.paid[self] ?: 0) - (e.owed[self] ?: 0)
-                SectionCard(onClick = { nav.go(Routes.splitExpense(groupId, e.id)) }) {
+                SectionCard(Modifier.clickable { nav.go(Routes.splitExpense(groupId, e.id)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBadge(splitIcon(e.category)); Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                             Text("${Fmt.shortDate(e.date)} · ${if (e.paid.size == 1) v.name(e.paid.keys.first()) else "${e.paid.size} people"} paid ${rupees(e.paise)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -384,9 +372,9 @@ fun SplitGroupScreen(groupId: Long, nav: NavHostController) {
                     }
                 }
             }
-            if (v.payments.isNotEmpty()) item { SectionHeader("Payments") }
+            if (v.payments.isNotEmpty()) item { Text("Payments", style = MaterialTheme.typography.titleSmall) }
             items(v.payments, key = { "p${it.id}" }) { p ->
-                SectionCard(onClick = { details = p.id }) {
+                SectionCard(Modifier.clickable { details = p.id }) {
                     Row {
                         Column(Modifier.weight(1f)) {
                             Text("${v.name(p.from)} → ${v.name(p.to)}", style = MaterialTheme.typography.bodyLarge)
@@ -439,11 +427,6 @@ fun SplitGroupScreen(groupId: Long, nav: NavHostController) {
     }
 }
 
-private fun splitIcon(category: String) = when (category) {
-    "Food" -> Icons.Outlined.Restaurant; "Travel" -> Icons.Outlined.LocalTaxi; "Stay" -> Icons.Outlined.Hotel
-    "Shopping" -> Icons.Outlined.ShoppingBag; "Fun" -> Icons.Outlined.Celebration; else -> Icons.AutoMirrored.Outlined.ReceiptLong
-}
-
 private fun statusLabel(p: SplitEntry) = when (p.status) { SplitEntry.SENT -> "waiting for confirmation"; SplitEntry.REJECTED -> "not received"; else -> "received" }
 
 private fun summary(v: SplitView): String = buildString {
@@ -472,7 +455,7 @@ fun SplitPeopleScreen(groupId: Long, nav: NavHostController) {
     Scaffold(topBar = { TopAppBar(title = { Text("People") }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
         if (v == null) return@Scaffold
         val owner = !v.group.shared || v.group.ownerUid == c.supabase.session?.userId
-        LazyColumn(Modifier.fillMaxSize().padding(pad).imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad).imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!signedIn) item {
                 SectionCard(title = "Let everyone see the same balances") {
                     Text("Sign in to Team sharing to invite people. Until then this group is only on your phone.", style = MaterialTheme.typography.bodySmall)
@@ -561,17 +544,13 @@ fun SplitExpenseScreen(groupId: Long, entryId: Long, nav: NavHostController) {
         val split = if (bad) Splits.Result(emptyMap(), "Use numbers with at most two decimals") else Splits.split(total, mode, weights)
         val paid = if (payer == SEVERAL) people.associate { it.uid to (Splits.parsePaise(typed["paid|${it.uid}"].orEmpty().ifBlank { "0" }) ?: 0L) }.filterValues { it > 0 } else mapOf(payer to total)
 
-        LazyColumn(Modifier.fillMaxSize().padding(pad).imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad).imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { OutlinedTextField(title, { title = it.take(100) }, label = { Text("What was it for?") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+            item { MoneyField("Amount", amount, { amount = it }, isError = amount.isNotBlank() && Splits.parsePaise(amount) == null) }
+            item { DateField("Date", LocalDate.ofEpochDay(day), { day = it.toEpochDay() }) }
+            item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Splits.CATEGORIES.forEach { k -> FilterChip(category == k, { category = k }, { Text(k) }) } } }
             item {
-                FormSection("Expense", Icons.AutoMirrored.Outlined.ReceiptLong) {
-                    OutlinedTextField(title, { title = it.take(100) }, label = { Text("What was it for?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    MoneyField("Amount", amount, { amount = it }, isError = amount.isNotBlank() && Splits.parsePaise(amount) == null)
-                    DateField("Date", LocalDate.ofEpochDay(day), { day = it.toEpochDay() })
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Splits.CATEGORIES.forEach { k -> FilterChip(category == k, { category = k }, { Text(k) }) } }
-                }
-            }
-            item {
-                SectionCard(title = "Paid by", icon = Icons.Outlined.Payments) {
+                SectionCard(title = "Paid by") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         people.forEach { p -> FilterChip(payer == p.uid, { payer = p.uid }, { Text(v.name(p.uid)) }) }
                         FilterChip(payer == SEVERAL, { payer = SEVERAL }, { Text("Several people") })
@@ -584,7 +563,7 @@ fun SplitExpenseScreen(groupId: Long, entryId: Long, nav: NavHostController) {
                 }
             }
             item {
-                SectionCard(title = "Split", icon = Icons.Outlined.PieChartOutline) {
+                SectionCard(title = "Split") {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Splits.Mode.entries.forEach { m -> FilterChip(mode == m, { mode = m }, { Text(m.label) }) } }
                     people.forEach { p ->
                         val key = "$mode|${p.uid}"
@@ -602,7 +581,7 @@ fun SplitExpenseScreen(groupId: Long, entryId: Long, nav: NavHostController) {
             item { OutlinedTextField(note, { note = it.take(500) }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth()) }
             error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
             item {
-                Button(enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), onClick = {
+                Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                     error = if (title.isBlank()) "Say what it was for" else if (total <= 0) "Enter the amount" else split.error ?: if (paid.values.sum() != total) "What people paid must add up to ${rupees(total)}" else null
                     if (error == null) {
                         busy = true

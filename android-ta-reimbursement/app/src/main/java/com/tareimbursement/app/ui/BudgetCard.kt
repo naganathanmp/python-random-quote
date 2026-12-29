@@ -35,7 +35,7 @@ import com.tareimbursement.app.core.BudgetTracker
 fun budgetColor(level: BudgetTracker.Level): Color = when (level) {
     BudgetTracker.Level.OVER -> MaterialTheme.colorScheme.error
     BudgetTracker.Level.WARNING -> MaterialTheme.colorScheme.tertiary
-    else -> MaterialTheme.colorScheme.success
+    else -> MaterialTheme.colorScheme.secondary
 }
 
 /** Budget vs actual (with forecast) and the days that crossed the daily limit. */
@@ -78,7 +78,7 @@ fun BudgetCard(status: BudgetTracker.Status, travellerNames: Map<Long, String>) 
         status.dailyLimit?.let { limit ->
             if (status.budget != null) Spacer(Modifier.height(12.dp))
             val n = status.daysOver.size
-            val color = if (n > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.success
+            val color = if (n > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
             Row(Modifier.fillMaxWidth().clickable(enabled = n > 0) { showDays = !showDays }, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Today, null, tint = color, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))

@@ -118,7 +118,7 @@ class BackupManager(
             File(staging, "db/${AppDatabase.NAME}").copyTo(dbFile, overwrite = true)
             trips.deleteRecursively()
             File(staging, "files/trips").takeIf { it.exists() }?.copyRecursively(trips, overwrite = true)
-            File(staging, "prefs/ta_prefs.xml").takeIf { it.exists() }?.copyTo(prefs, overwrite = true)
+            File(staging, "prefs/ta_prefs.xml").takeIf { it.exists() }?.let { prefs.parentFile?.mkdirs(); prefs.writeText(withoutLostFolder(it.readText())) }
         } catch (e: Exception) {
             // Put everything back exactly as it was.
             dbParts.forEach { it.delete() }
@@ -131,6 +131,17 @@ class BackupManager(
             staging.deleteRecursively()
             rollback.deleteRecursively()
         }
+    }
+
+    /**
+     * Android gives access to the weekly-backup folder to one installed copy of the app only. In a backup that
+     * comes from another phone or from the older app, the folder is dropped, so the app asks for one again
+     * instead of showing weekly backup as on while every run fails.
+     */
+    private fun withoutLostFolder(xml: String): String {
+        val folder = Regex("<string name=\"ui_backup_folder\">([^<]*)</string>").find(xml) ?: return xml
+        val held = context.contentResolver.persistedUriPermissions.any { it.isWritePermission && it.uri.toString() == folder.groupValues[1].replace("&amp;", "&") }
+        return if (held) xml else xml.replace(folder.value, "").replace(Regex("<long name=\"ui_last_backup\"[^>]*/>"), "")
     }
 
     /** The restored database must be a healthy SQLite file from this app (same or older version). */

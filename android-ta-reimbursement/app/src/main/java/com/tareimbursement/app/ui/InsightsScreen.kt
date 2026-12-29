@@ -1,10 +1,5 @@
 package com.tareimbursement.app.ui
 
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Timeline
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,8 +72,8 @@ fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            PageTitle("Insights")
-            Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Insights", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 InsightPeriod.entries.forEach { p -> FilterChip(period == p, { period = p }, label = { Text(p.label) }) }
             }
         }
@@ -88,16 +83,16 @@ fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
             return@LazyColumn
         }
         item {
-            HeroCard("Submitted claims", Fmt.inr(i.totalClaimed)) {
-                Row(Modifier.padding(top = 16.dp)) {
-                    HeroStat("Reimbursed", Fmt.inr(i.totalReimbursed), Modifier.weight(1f))
-                    HeroStat("Pending", Fmt.inr(i.pendingAmount), Modifier.weight(1f))
-                }
-            }
-        }
-        item {
             SectionCard {
-                Stat("Claims / drafts", "${i.claimCount} / ${i.draftCount}")
+                Row {
+                    Stat("Submitted claims", Fmt.inr(i.totalClaimed), Modifier.weight(1f))
+                    Stat("Reimbursed", Fmt.inr(i.totalReimbursed), Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row {
+                    Stat("Pending", Fmt.inr(i.pendingAmount), Modifier.weight(1f), MaterialTheme.colorScheme.tertiary)
+                    Stat("Claims / drafts", "${i.claimCount} / ${i.draftCount}", Modifier.weight(1f), MaterialTheme.colorScheme.onSurface)
+                }
                 Spacer(Modifier.height(12.dp))
                 Row {
                     Stat("Avg per claim", Fmt.inr(i.averagePerClaim), Modifier.weight(1f), MaterialTheme.colorScheme.onSurface)
@@ -107,23 +102,23 @@ fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
             }
         }
         item {
-            SectionCard(title = "Key insights", icon = Icons.Outlined.Lightbulb) {
+            SectionCard(title = "Key insights") {
                 i.highlights.forEach { h ->
-                    Row(Modifier.padding(vertical = 5.dp)) {
-                        Box(Modifier.padding(top = 7.dp).size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                        Spacer(Modifier.width(12.dp))
-                        Text(h, style = MaterialTheme.typography.bodyMedium)
+                    Row(Modifier.padding(vertical = 4.dp)) {
+                        Icon(Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(h, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
         if (i.budgets.isNotEmpty()) item {
-            SectionCard(title = "Budget vs actual", icon = Icons.Outlined.AccountBalanceWallet) {
+            SectionCard(title = "Budget vs actual") {
                 i.budgets.take(10).forEach { b ->
                     val level = com.tareimbursement.app.core.BudgetTracker.level(b.spent, b.budget)
                     Column(Modifier.padding(vertical = 4.dp)) {
                         Row {
-                            Text(b.trip.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(b.trip.title, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${Fmt.inr(b.spent)} / ${Fmt.inr(b.budget)}", style = MaterialTheme.typography.labelMedium, color = budgetColor(level))
                         }
                         Bar(b.used.toFloat(), budgetColor(level))
@@ -131,16 +126,16 @@ fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
                 }
             }
         }
-        item { SectionCard(title = "Monthly trend", icon = Icons.Outlined.BarChart) { MonthlyBars(i) } }
+        item { SectionCard(title = "Monthly trend") { MonthlyBars(i) } }
         item {
-            SectionCard(title = "Spend by accounting head", icon = Icons.Outlined.Category) {
+            SectionCard(title = "Spend by accounting head") {
                 val max = i.categories.maxOfOrNull { it.total } ?: 1.0
                 i.categories.forEach { cs ->
                     Column(Modifier.padding(vertical = 5.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(categoryIcon(cs.category), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(cs.category.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(cs.category.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${Fmt.inr(cs.total)} · ${(cs.share * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
                         }
                         Bar((cs.total / max).toFloat(), MaterialTheme.colorScheme.primary)
@@ -166,7 +161,7 @@ fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
             SectionCard(title = "Repeated & top vendors") {
                 (i.repeated + i.topVendors).distinctBy { it.vendor.lowercase() }.take(10).forEach { v ->
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(v.vendor, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(v.vendor, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${v.count}×", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
                         Text(Fmt.inr(v.total), style = MaterialTheme.typography.labelLarge)
                     }
@@ -179,20 +174,20 @@ fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
                 i.projects.take(8).forEach { p ->
                     Column(Modifier.padding(vertical = 4.dp)) {
                         Row {
-                            Text("${p.key} · ${p.client}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${p.key} · ${p.client}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(Fmt.inr(p.total), style = MaterialTheme.typography.labelMedium)
                         }
-                        Bar((p.total / max).toFloat(), MaterialTheme.colorScheme.success)
+                        Bar((p.total / max).toFloat(), MaterialTheme.colorScheme.secondary)
                     }
                 }
             }
         }
         item {
-            SectionCard(title = "Claim timeline", icon = Icons.Outlined.Timeline) {
+            SectionCard(title = "Claim timeline") {
                 i.timeline.forEach { te ->
                     Row(Modifier.fillMaxWidth().clickable {
                         nav.go(if (te.trip.status == ClaimStatus.DRAFT) Routes.trip(te.trip.id) else Routes.claim(te.trip.id))
-                    }.heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                    }.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
                         Box(Modifier.padding(top = 5.dp).size(10.dp).background(statusColor(te.trip.status), CircleShape))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
@@ -221,7 +216,7 @@ private fun statusColor(s: ClaimStatus): Color = when (s) {
     ClaimStatus.DRAFT -> MaterialTheme.colorScheme.outline
     ClaimStatus.SUBMITTED -> MaterialTheme.colorScheme.primary
     ClaimStatus.APPROVED -> MaterialTheme.colorScheme.tertiary
-    ClaimStatus.PAID -> MaterialTheme.colorScheme.success
+    ClaimStatus.PAID -> MaterialTheme.colorScheme.secondary
     ClaimStatus.REJECTED -> MaterialTheme.colorScheme.error
 }
 
