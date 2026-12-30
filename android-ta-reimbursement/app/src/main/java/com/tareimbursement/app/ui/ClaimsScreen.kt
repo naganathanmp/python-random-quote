@@ -1,5 +1,7 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
@@ -58,7 +60,8 @@ fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
     val c = LocalContext.current.container
     val appCtx = LocalContext.current
     val unofficial = remember { com.tareimbursement.app.service.Integrity.status(appCtx) == com.tareimbursement.app.service.Integrity.Status.UNOFFICIAL }
-    val all by remember(Unit) { c.repo.trips.observeWithStats() }.collectAsState(initial = null)
+    // Read once per composition, so the list below is always built from one and the same set of claims.
+    val all = remember(Unit) { c.repo.trips.observeWithStats() }.collectAsState(initial = null).value
     val jobs by c.jobs.states.collectAsState()
     val profile by c.prefs.profile.collectAsState()
     val ui by c.prefs.ui.collectAsState()
@@ -82,15 +85,21 @@ fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
     val awaiting = all?.filter { (it.claimStatus == ClaimStatus.SUBMITTED || it.claimStatus == ClaimStatus.APPROVED) && match(it) }.orEmpty()
     val anyClaims = all?.any { it.claimStatus == ClaimStatus.DRAFT || it.claimStatus == ClaimStatus.SUBMITTED || it.claimStatus == ClaimStatus.APPROVED } == true
 
+    val open = all?.filter { it.claimStatus == ClaimStatus.DRAFT }.orEmpty()
+    val list = rememberLazyListState()
+    val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     Box(modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Column {
-                    Text("Hi ${profile.name.substringBefore(' ').ifBlank { "there" }}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("Your open TA claims", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(state = list, contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { PageTitle("Hi ${profile.name.substringBefore(' ').ifBlank { "there" }}", if (anyClaims) null else "Let's get your travel money back.") }
+            if (unofficial) item { UnofficialCopyBanner() }
+            // With one open claim its own card already says all this.
+            if (open.size > 1) item {
+                val review = open.sumOf { it.pendingCount }
+                HeroCard("Not yet submitted", Fmt.inr(open.sumOf { it.total })) {
+                    Text("${open.size} open claim${if (open.size == 1) "" else "s"} · " + if (review == 0) "every bill checked" else "$review bill${if (review == 1) " needs" else "s need"} your check",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onHeroMuted, modifier = Modifier.padding(top = 6.dp))
                 }
             }
-            if (unofficial) item { UnofficialCopyBanner() }
             if (anyClaims) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.OutlinedTextField(query, { query = it }, placeholder = { Text("Search client, place or claim no.") }, singleLine = true,
@@ -111,7 +120,7 @@ fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
                 TripCard(t, jobs[c.jobs.importKey(t.id)] is JobState.Running, home) { nav.go(Routes.trip(t.id)) }
             }
             if (awaiting.isNotEmpty()) {
-                item { Text("Awaiting reimbursement", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
+                item { SectionHeader("Awaiting reimbursement") }
                 items(awaiting, key = { "a${it.id}" }) { t -> TripCard(t, false, home) { nav.go(Routes.claim(t.id)) } }
             }
             // Below the claims, so it never hides them; a slim strip that can be snoozed.
@@ -119,7 +128,8 @@ fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
         }
         ExtendedFloatingActionButton(
             onClick = { nav.go(Routes.NEW_TRIP) },
-            icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New TA claim") },
+            icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New TA claim") }, expanded = atTop,
+            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).semantics { contentDescription = "New TA claim" },
         )
     }
@@ -128,7 +138,7 @@ fun ClaimsScreen(nav: NavHostController, modifier: Modifier) {
 @Composable
 private fun HowItWorks() {
     SectionCard(title = "How it works") {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Step(Icons.Outlined.WorkOutline, "1. Create a claim", "One TA statement per project assignment / trip.")
             Step(Icons.Outlined.CameraAlt, "2. Add bills", "Snap invoices or upload photos, PDFs, screenshots, documents or a ZIP — many at once.")
             Step(Icons.Outlined.TaskAlt, "3. Review", "Check the date, amount and suggested accounting head for each bill.")
@@ -140,65 +150,59 @@ private fun HowItWorks() {
 @Composable
 private fun Step(icon: ImageVector, title: String, body: String) {
     Row(verticalAlignment = Alignment.Top) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
+        IconBadge(icon)
+        Spacer(Modifier.width(14.dp))
         Column {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 fun TripCard(t: TripWithStats, processing: Boolean, home: String = "", onClick: () -> Unit) {
-    Card(
-        onClick = onClick, modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(0.5.dp),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Departure-board route code, e.g. BLR→HOS.
-                val code = com.tareimbursement.app.core.CityCodes.route(home, t.location)
-                if (code.isNotBlank()) {
-                    Text(code, style = MaterialTheme.typography.labelLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, letterSpacing = androidx.compose.ui.unit.TextUnit(0.5f, androidx.compose.ui.unit.TextUnitType.Sp)),
-                        color = Color(0xFFF3EFE3), fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(Color(0xFF16181C), androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 6.dp))
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(t.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${t.clientName} · ${t.projectCode}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                StatusChip(t.claimStatus)
-                Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    val cs = MaterialTheme.colorScheme
+    SectionCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Departure-board route code, e.g. BLR→HOS.
+            val code = com.tareimbursement.app.core.CityCodes.route(home, t.location)
+            if (code.isNotBlank()) {
+                Text(code, style = MaterialTheme.typography.labelLarge, color = cs.onPrimaryContainer,
+                    modifier = Modifier.background(cs.primaryContainer, MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 5.dp))
+                Spacer(Modifier.width(10.dp))
             }
+            Text(Fmt.range(t.startDate, t.endDate), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            StatusChip(t.claimStatus)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${t.clientName} · ${t.projectCode}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(Fmt.inr(t.total), style = MaterialTheme.typography.titleLarge)
+        }
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${t.expenseCount} bill${if (t.expenseCount == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            if (t.pendingCount > 0 && t.claimStatus == ClaimStatus.DRAFT)
+                Text("· ${t.pendingCount} to review", style = MaterialTheme.typography.labelMedium, color = cs.tertiary)
+            if (t.shared && t.teammates > 0) Text("· Team", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            if (t.unread > 0) Text("· ${t.unread} new message${if (t.unread == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+            t.submittedAt?.let { if (t.claimStatus != ClaimStatus.DRAFT) Text("· submitted ${Fmt.date(com.tareimbursement.app.data.Repository.toDate(it))}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant) }
+        }
+        t.budget?.takeIf { it > 0 }?.let { b ->
+            val level = com.tareimbursement.app.core.BudgetTracker.level(t.total, b)
+            val color = budgetColor(level)
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(Fmt.range(t.startDate, t.endDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Text(Fmt.inr(t.total), style = MaterialTheme.typography.titleMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-            }
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${t.expenseCount} bill${if (t.expenseCount == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (t.pendingCount > 0 && t.claimStatus == ClaimStatus.DRAFT)
-                    Text("· ${t.pendingCount} to review", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-                if (t.shared && t.teammates > 0) Text("· Team", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                if (t.unread > 0) Text("· ${t.unread} new message${if (t.unread == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                t.submittedAt?.let { if (t.claimStatus != ClaimStatus.DRAFT) Text("· submitted ${Fmt.date(com.tareimbursement.app.data.Repository.toDate(it))}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            t.budget?.takeIf { it > 0 }?.let { b ->
-                val level = com.tareimbursement.app.core.BudgetTracker.level(t.total, b)
-                val color = budgetColor(level)
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(progress = { (t.total / b).toFloat().coerceIn(0f, 1f) }, color = color, trackColor = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth())
-                Text("Budget ${Fmt.inr(b)} · ${(t.total / b * 100).toInt()}% used" + if (level == com.tareimbursement.app.core.BudgetTracker.Level.OVER) " · over budget" else "",
-                    style = MaterialTheme.typography.labelSmall, color = color, modifier = Modifier.padding(top = 2.dp))
-            }
-            if (processing) {
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Reading bills…", style = MaterialTheme.typography.labelSmall, modifier = Modifier.clickable(onClick = onClick))
-            }
+            LinearProgressIndicator(progress = { (t.total / b).toFloat().coerceIn(0f, 1f) }, color = color, trackColor = cs.surfaceVariant, modifier = Modifier.fillMaxWidth())
+            Text("Budget ${Fmt.inr(b)} · ${(t.total / b * 100).toInt()}% used" + if (level == com.tareimbursement.app.core.BudgetTracker.Level.OVER) " · over budget" else "",
+                style = MaterialTheme.typography.labelSmall, color = color, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (processing) {
+            Spacer(Modifier.height(10.dp))
+            BusyBar()
+            Text("Reading bills…", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

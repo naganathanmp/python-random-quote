@@ -286,7 +286,7 @@ class WorkflowTest {
         File(diskRepo.attachmentDir(id), "f.jpg").writeBytes(jpeg)
         com.tareimbursement.app.data.Prefs(ctx).saveProfile(com.tareimbursement.app.data.Profile(name = "Ravi", employeeCode = "E1"))
         val bm = BackupManager(ctx, { diskDb })
-        val bytes = ByteArrayOutputStream().also { bm.backup(it) }.toByteArray()
+        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ByteArrayOutputStream().also { bm.backup(it) }.toByteArray() }
 
         // Wipe and restore
         diskRepo.deleteTrip(id)

@@ -1,5 +1,8 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +32,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -109,58 +111,57 @@ fun ClaimScreen(tripId: Long, nav: NavHostController) {
         if (t == null) return@Scaffold
         val total = expenses.sumOf { it.amount ?: 0.0 }
         val net = total - t.advance
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                SectionCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(t.claimNumber, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        StatusChip(t.claimStatus)
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(GroupGap)) {
+            block {
+                HeroCard(if (t.paidAmount != null) "Reimbursement received" else if (net >= 0) "Net payable" else "Refundable", Fmt.inr(t.paidAmount ?: kotlin.math.abs(net)), above = "${t.clientName} · ${t.projectCode}\n${Fmt.range(t.startDate, t.endDate)}") {
+                    Row(Modifier.padding(top = 16.dp)) {
+                        HeroStat("Claimed", Fmt.inr(total), Modifier.weight(1f))
+                        HeroStat("Advance", Fmt.inr(t.advance), Modifier.weight(1f))
                     }
-                    Spacer(Modifier.height(6.dp))
-                    KeyValue("Client", t.clientName); KeyValue("Project code", t.projectCode)
-                    KeyValue("Period", Fmt.range(t.startDate, t.endDate)); KeyValue("Place of visit", t.location); KeyValue("Purpose", t.purpose)
-                    Spacer(Modifier.height(10.dp))
-                    Row {
-                        Stat("Claimed", Fmt.inr(total), Modifier.weight(1f))
-                        Stat(if (net >= 0) "Net payable" else "Refundable", Fmt.inr(kotlin.math.abs(net)), Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (t.paidAmount != null) Stat("Received", Fmt.inr(t.paidAmount), Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
-                    }
-                    if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
                 }
             }
-            budget?.let { b -> item { BudgetCard(b, people.associate { it.id to it.name }) } }
-            item {
-                when (t.claimStatus) {
-                    ClaimStatus.SUBMITTED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { approveDialog = true }, modifier = Modifier.weight(1f)) { Text("Mark approved") }
-                        Button(onClick = { paidDialog = true }, modifier = Modifier.weight(1f)) { Text("Mark reimbursed") }
-                        OutlinedButton(onClick = { rejectDialog = true }) { Text("Rejected") }
+            block {
+                SectionCard(title = "Progress", trailing = { StatusChip(t.claimStatus) }) {
+                    ClaimSteps(t.claimStatus)
+                    if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp))
+                    // One clear next step; the less likely ones sit below it.
+                    when (t.claimStatus) {
+                        ClaimStatus.SUBMITTED, ClaimStatus.APPROVED -> Column(Modifier.padding(top = 16.dp)) {
+                            Button(onClick = { paidDialog = true }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Mark reimbursed") }
+                            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (t.claimStatus == ClaimStatus.SUBMITTED) FilledTonalButton(onClick = { approveDialog = true }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Mark approved") }
+                                OutlinedButton(onClick = { rejectDialog = true }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Rejected") }
+                            }
+                        }
+                        ClaimStatus.REJECTED -> Button(onClick = { reopenDialog = true }, modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp)) { Text("Reopen, correct and resubmit") }
+                        else -> {}
                     }
-                    ClaimStatus.APPROVED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { paidDialog = true }, modifier = Modifier.weight(1f)) { Text("Mark reimbursed") }
-                        OutlinedButton(onClick = { rejectDialog = true }) { Text("Rejected") }
-                    }
-                    ClaimStatus.REJECTED -> OutlinedButton(onClick = { reopenDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Reopen, correct and resubmit") }
-                    else -> {}
                 }
             }
-            item {
+            block {
                 val o = outputs
                 when {
-                    gen is JobState.Running -> SectionCard { Text(gen.message); LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp)) }
+                    gen is JobState.Running -> SectionCard { Text(gen.message); BusyBar(Modifier.padding(top = 8.dp)) }
                     o != null -> OutputsPanel(c, t, o)
                     else -> SectionCard(title = "Outputs") {
-                        Text("The output files are missing (e.g. after a restore). Regenerate them from the archived bills.", style = MaterialTheme.typography.bodySmall)
+                        Text("The output files are missing (e.g. after a restore). Regenerate them from the archived bills.", style = MaterialTheme.typography.bodyMedium)
                         TextButton(onClick = { c.jobs.startGenerate(tripId, c.prefs.profile.value.toEmployee()) }) { Text("Regenerate") }
                     }
                 }
             }
-            item { Text("Bills (${expenses.size})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
-            items(expenses, key = { it.id }) { e -> ExpenseRow(e, atts.count { it.expenseId == e.id }) { nav.go(Routes.expense(e.id)) } }
-            item { Text("History", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
+            budget?.let { b -> block { BudgetCard(b, people.associate { it.id to it.name }) } }
+            block {
+                SectionCard(title = "Claim details") {
+                    KeyValue("Claim no.", t.claimNumber); KeyValue("Client", t.clientName); KeyValue("Project code", t.projectCode)
+                    KeyValue("Period", Fmt.range(t.startDate, t.endDate)); KeyValue("Place of visit", t.location); KeyValue("Purpose", t.purpose)
+                }
+            }
+            block { SectionHeader("Bills (${expenses.size})") }
+            itemsIndexed(expenses, key = { _, e -> e.id }) { i, e -> ExpenseRow(e, atts.count { it.expenseId == e.id }, shape = groupShape(i, expenses.size)) { nav.go(Routes.expense(e.id)) } }
+            block { SectionHeader("History", Modifier.padding(top = 10.dp)) }
             items(events, key = { "ev${it.id}" }) { ev ->
-                Row(verticalAlignment = Alignment.Top) {
-                    Box(Modifier.padding(top = 5.dp).size(10.dp).background(MaterialTheme.colorScheme.secondary, CircleShape))
+                Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.padding(top = 5.dp).size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(ev.message, style = MaterialTheme.typography.bodyMedium)
@@ -202,6 +203,26 @@ fun ClaimScreen(tripId: Long, nav: NavHostController) {
         confirmButton = { TextButton(onClick = { deleteDialog = false; scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { if (t?.shared == true || t?.myRole == "REMOVED") c.sync.forget(tripId); c.repo.deleteTrip(tripId); nav.back() } }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text("Cancel") } },
     )
+}
+
+/** Submitted → Approved → Reimbursed, with the reached steps filled in. */
+@Composable
+private fun ClaimSteps(status: ClaimStatus) {
+    val cs = MaterialTheme.colorScheme
+    val reached = when (status) { ClaimStatus.PAID -> 3; ClaimStatus.APPROVED -> 2; ClaimStatus.SUBMITTED -> 1; else -> 0 }
+    if (reached == 0) { Text("Returned to you. Correct it and send it again.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant); return }
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Sent", "Approval", "Money back").forEachIndexed { i, label ->
+            val on = i < reached
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.fillMaxWidth().height(8.dp).background(if (on) cs.success else cs.surfaceVariant, CircleShape))
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (on) { Icon(Icons.Outlined.Check, "Done:", tint = cs.success, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)) }
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (on) cs.onSurface else cs.onSurfaceVariant)
+                }
+            }
+        }
+    }
 }
 
 @Composable

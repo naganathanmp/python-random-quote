@@ -1,5 +1,17 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,14 +23,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,16 +81,17 @@ fun AppNav(nav: NavHostController = rememberNavController()) {
     // replaced the whole navigation graph and threw away the screens behind (v2.2 fix).
     val start = rememberSaveable { if (profile.isComplete) Routes.HOME else Routes.ONBOARDING }
     val idArg = listOf(navArgument("id") { type = NavType.LongType })
-    // Fast, subtle screen changes: a 90 ms cross-fade instead of the default 700 ms.
+    // Quick screen changes (180 ms) with a short slide that shows the direction: forward from the right, back from the left.
     // With "Reduce motion" on, screens change instantly.
-    val fast = androidx.compose.animation.core.tween<Float>(90)
+    val fast = tween<Float>(180)
+    val slide = tween<IntOffset>(180, easing = FastOutSlowInEasing)
     val still = LocalReduceMotion.current
     NavHost(
         nav, start,
-        enterTransition = { if (still) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn(fast) },
-        exitTransition = { if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(fast) },
-        popEnterTransition = { if (still) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn(fast) },
-        popExitTransition = { if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(fast) },
+        enterTransition = { if (still) EnterTransition.None else fadeIn(fast) + slideInHorizontally(slide) { it / 12 } },
+        exitTransition = { if (still) ExitTransition.None else fadeOut(fast) },
+        popEnterTransition = { if (still) EnterTransition.None else fadeIn(fast) + slideInHorizontally(slide) { -it / 12 } },
+        popExitTransition = { if (still) ExitTransition.None else fadeOut(fast) + slideOutHorizontally(slide) { it / 12 } },
     ) {
         composable(Routes.ONBOARDING) {
             ProfileScreen(onboarding = true, onBack = {}, onDone = { nav.go(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
@@ -112,6 +123,7 @@ fun AppNav(nav: NavHostController = rememberNavController()) {
 
 private const val SPLITS_TAB = 4
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(nav: NavHostController) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -126,12 +138,12 @@ fun HomeScreen(nav: NavHostController) {
     androidx.activity.compose.BackHandler(enabled = tab != 0) { tab = 0 }
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            ShortNavigationBar {
                 listOfNotNull(
-                    Triple("Claims", Icons.Outlined.ReceiptLong, 0), if (ui.splits) Triple("Splits", Icons.Outlined.Group, SPLITS_TAB) else null, Triple("Insights", Icons.Outlined.Analytics, 1),
+                    Triple("Claims", Icons.AutoMirrored.Outlined.ReceiptLong, 0), if (ui.splits) Triple("Splits", Icons.Outlined.Group, SPLITS_TAB) else null, Triple("Insights", Icons.Outlined.Analytics, 1),
                     Triple("Archive", Icons.Outlined.Inventory2, 2), Triple("Settings", Icons.Outlined.Settings, 3),
                 ).forEach { (label, icon, i) ->
-                    NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, label) }, label = { Text(label) })
+                    ShortNavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, label) }, label = { Text(label) })
                 }
             }
         },

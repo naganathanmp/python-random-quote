@@ -1,5 +1,10 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.outlined.Group
@@ -13,8 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,7 +54,7 @@ import androidx.compose.material.icons.outlined.LocalTaxi
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Train
@@ -70,7 +73,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -121,7 +123,7 @@ fun categoryIcon(c: ExpenseCategory?): ImageVector = when (c) {
     ExpenseCategory.CAR_HIRE -> Icons.Outlined.CarRental
     ExpenseCategory.CAR_PARKING -> Icons.Outlined.LocalParking
     ExpenseCategory.OTHER -> Icons.Outlined.TravelExplore
-    null -> Icons.Outlined.ReceiptLong
+    null -> Icons.AutoMirrored.Outlined.ReceiptLong
 }
 
 /** Camera capture helper shared by the claim and expense screens. */
@@ -206,14 +208,6 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
     var memberMenu by remember { mutableStateOf(false) }
 
     Scaffold(
-        floatingActionButton = {
-            if (t != null && !t.isArchived) androidx.compose.material3.ExtendedFloatingActionButton(
-                onClick = camera, icon = { Icon(Icons.Outlined.CameraAlt, null) },
-                text = { Text(if (batch.isNotEmpty()) "Scan (${batch.size})" else "Scan") },
-                modifier = Modifier.semantics { contentDescription = if (batch.isNotEmpty()) "Scan bill, ${batch.size} waiting" else "Scan bill" },
-                containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        },
         topBar = {
             TopAppBar(
                 title = { Text(t?.title ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -242,14 +236,17 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
             )
         },
         bottomBar = {
-            if (expenses.isNotEmpty() && !manage) Surface(tonalElevation = 3.dp) {
+            if (expenses.isNotEmpty() && !manage) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Text("You're a team member: add and review your bills here. The project owner generates and submits the TA statement.",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp))
-            } else if (expenses.isNotEmpty()) Surface(tonalElevation = 3.dp) {
-                Button(
-                    onClick = { nav.go(Routes.generate(tripId)) }, enabled = importState !is JobState.Running,
-                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(50.dp),
-                ) { Text("Generate TA statement") }
+            } else if (expenses.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                // Scan stays within thumb reach here, and no longer floats over the bills.
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FilledTonalIconButton(onClick = camera, enabled = importState !is JobState.Running, shape = MaterialTheme.shapes.medium, modifier = Modifier.size(56.dp)) {
+                        Icon(Icons.Outlined.CameraAlt, "Scan another bill")
+                    }
+                    Button(onClick = { nav.go(Routes.generate(tripId)) }, enabled = importState !is JobState.Running, modifier = Modifier.weight(1f).height(56.dp)) { Text("Generate TA statement") }
+                }
             }
         },
     ) { pad ->
@@ -261,8 +258,8 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
         val picked = byMember.firstOrNull { it.who.key == member }
         val shownBills = if (picked == null) expenses else expenses.filter { adders.of(it).key == picked.who.key }
         val toReview = shownBills.count { !it.confirmed }
-        val billRow: @Composable (ExpenseEntity) -> Unit = { e ->
-            ExpenseRow(e, atts.count { it.expenseId == e.id }, addedBy = if (byMember.size > 1) adders.of(e).takeIf { !it.isSelf }?.name else null) { nav.go(Routes.expense(e.id)) }
+        val billRow: @Composable (ExpenseEntity, Shape) -> Unit = { e, shape ->
+            ExpenseRow(e, atts.count { it.expenseId == e.id }, addedBy = if (byMember.size > 1) adders.of(e).takeIf { !it.isSelf }?.name else null, shape = shape) { nav.go(Routes.expense(e.id)) }
         }
         Column(Modifier.fillMaxSize().padding(pad)) {
         // Stays put above the list, so the count is always in sight.
@@ -281,41 +278,37 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
             }
             if (onlyReview || picked != null) FilterChip(selected = false, onClick = { member = null; filterReview(false) }, label = { Text("Show all (${expenses.size})") })
         }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(GroupGap)) {
             if ((onlyReview || picked != null) && expenses.isNotEmpty()) {
-                item { ImportStatus(importState, onDismiss = { c.jobs.clear(c.jobs.importKey(tripId)) }) }
-                if (picked != null) item { MemberTotal(picked, toReview) }
-                if (onlyReview && toReview == 0) item { EmptyState(Icons.Outlined.Check, "All bills reviewed", "Nothing is waiting for your check. Tap Show all to see every bill.") }
-                items(if (onlyReview) shownBills.filter { !it.confirmed } else shownBills, key = { it.id }) { e -> billRow(e) }
+                if (importState != null) block { ImportStatus(importState, onDismiss = { c.jobs.clear(c.jobs.importKey(tripId)) }) }
+                if (picked != null) block { MemberTotal(picked, toReview) }
+                if (onlyReview && toReview == 0) block { EmptyState(Icons.Outlined.Check, "All bills reviewed", "Nothing is waiting for your check. Tap Show all to see every bill.") }
+                val list = if (onlyReview) shownBills.filter { !it.confirmed } else shownBills
+                itemsIndexed(list, key = { _, e -> e.id }) { i, e -> billRow(e, groupShape(i, list.size)) }
                 return@LazyColumn
             }
-            item {
-                SectionCard {
-                    Text("${t.clientName} · ${t.projectCode}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${Fmt.range(t.startDate, t.endDate)}${if (t.location.isNotBlank()) " · ${t.location}" else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            block {
+                val net = total - t.advance
+                HeroCard("Total claimed", Fmt.inr(total), above = "${t.clientName} · ${t.projectCode}\n${Fmt.range(t.startDate, t.endDate)}${if (t.location.isNotBlank()) " · ${t.location}" else ""}") {
+                    Row(Modifier.padding(top = 16.dp)) {
+                        HeroStat("Advance", Fmt.inr(t.advance), Modifier.weight(1f))
+                        HeroStat(if (net >= 0) "Net payable" else "Refundable", Fmt.inr(kotlin.math.abs(net)), Modifier.weight(1f))
+                    }
                     Text("Claim ${t.claimNumber}" + when {
                         !t.shared -> ""
                         people.any { !it.isSelf && it.inviteStatus in listOf("INVITED", "JOINED") } -> " · Team project (${people.count { it.inviteStatus == "JOINED" }} on the app)"
                         else -> " · Saved on the server, private to you"
-                    }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(12.dp))
-                    Row {
-                        Stat("Total", Fmt.inr(total), Modifier.weight(1f))
-                        Stat("Advance", Fmt.inr(t.advance), Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant)
-                        val net = total - t.advance
-                        Stat(if (net >= 0) "Net payable" else "Refundable", Fmt.inr(kotlin.math.abs(net)), Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
-                    }
+                    }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onHeroMuted, modifier = Modifier.padding(top = 14.dp))
                 }
             }
-            if (t.shared) item { TeamFilesNote(tripId) }
-            budget?.let { b -> item { BudgetCard(b, people.associate { it.id to it.name }) } }
-            item {
+            block {
+                Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(onClick = camera, modifier = Modifier.weight(1f).height(52.dp), enabled = importState !is JobState.Running) {
-                        Icon(Icons.Outlined.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text("Scan bill")
+                    Button(onClick = camera, modifier = Modifier.weight(1f).height(56.dp), enabled = importState !is JobState.Running) {
+                        Icon(Icons.Outlined.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text(if (batch.isEmpty()) "Scan bill" else "Scan bill (${batch.size})")
                     }
                     Box(Modifier.weight(1f)) {
-                        FilledTonalButton(onClick = { uploadMenu = true }, modifier = Modifier.fillMaxWidth().height(52.dp), enabled = importState !is JobState.Running) {
+                        FilledTonalButton(onClick = { uploadMenu = true }, modifier = Modifier.fillMaxWidth().height(56.dp), enabled = importState !is JobState.Running) {
                             Icon(Icons.Outlined.UploadFile, null); Spacer(Modifier.width(8.dp)); Text("Upload files")
                         }
                         DropdownMenu(uploadMenu, { uploadMenu = false }) {
@@ -326,19 +319,19 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
                         }
                     }
                 }
-                Text("Photos, PDFs, screenshots, documents or ZIP — select many at once.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
-            }
-            item { ImportStatus(importState, onDismiss = { c.jobs.clear(c.jobs.importKey(tripId)) }) }
-            if (expenses.isEmpty() && importState !is JobState.Running) {
-                item { EmptyState(Icons.Outlined.ReceiptLong, "No bills yet", "Scan an invoice with the camera or upload files. Each file becomes an expense you can review; add supporting documents to any expense.") }
-            } else if (expenses.isNotEmpty()) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                        Text("Expenses (${expenses.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        if (toReview == 0) Pill("All reviewed", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
-                    }
+                Text("Photos, PDFs, screenshots, documents or ZIP — select many at once.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
                 }
-                items(expenses, key = { it.id }) { e -> billRow(e) }
+            }
+            if (importState != null) block { ImportStatus(importState, onDismiss = { c.jobs.clear(c.jobs.importKey(tripId)) }) }
+            if (t.shared) block { TeamFilesNote(tripId) }
+            budget?.let { b -> block { BudgetCard(b, people.associate { it.id to it.name }) } }
+            if (expenses.isEmpty() && importState !is JobState.Running) {
+                block { EmptyState(Icons.AutoMirrored.Outlined.ReceiptLong, "No bills yet", "Scan an invoice with the camera or upload files. Each file becomes an expense you can review; add supporting documents to any expense.") }
+            } else if (expenses.isNotEmpty()) {
+                block {
+                    SectionHeader("Expenses (${expenses.size})") { if (toReview == 0) Pill("All reviewed", MaterialTheme.colorScheme.successContainer, MaterialTheme.colorScheme.onSuccessContainer) }
+                }
+                itemsIndexed(expenses, key = { _, e -> e.id }) { i, e -> billRow(e, groupShape(i, expenses.size)) }
             }
         }
         }
@@ -384,15 +377,13 @@ private fun MemberChoice(name: String, bills: Int, amount: Double) = Column {
 
 /** The chosen team member's sub-total: all their bills on this claim, reviewed or not. */
 @Composable
-private fun MemberTotal(m: AdderTotal, toReview: Int) = SectionCard {
-    Text("Added by ${adderLabel(m.who)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Spacer(Modifier.height(8.dp))
-    Row {
-        Stat("Sub-total", Fmt.inr(m.amount), Modifier.weight(1f))
-        Stat("Bills", "${m.bills}", Modifier.weight(1f), MaterialTheme.colorScheme.onSurface)
-        Stat("To review", "$toReview", Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant)
+private fun MemberTotal(m: AdderTotal, toReview: Int) =
+    HeroCard("Sub-total", Fmt.inr(m.amount), above = "Bills added by ${adderLabel(m.who)}") {
+        Row(Modifier.padding(top = 16.dp)) {
+            HeroStat("Bills", "${m.bills}", Modifier.weight(1f))
+            HeroStat("To review", "$toReview", Modifier.weight(1f))
+        }
     }
-}
 
 @Composable
 fun ImportStatus(state: JobState?, onDismiss: () -> Unit) {
@@ -400,21 +391,20 @@ fun ImportStatus(state: JobState?, onDismiss: () -> Unit) {
         is JobState.Running -> SectionCard {
             Text(state.message, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
-            if (state.total > 0) LinearProgressIndicator(progress = { (state.done.toFloat() / state.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            else LinearProgressIndicator(Modifier.fillMaxWidth())
+            BusyBar(progress = if (state.total > 0) (state.done.toFloat() / state.total).coerceIn(0f, 1f) else null)
             Text("Reading the bills on this phone.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
         is JobState.ImportDone -> {
             val r = state.result
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.successContainer), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     val parts = buildList {
                         if (r.createdExpenseIds.isNotEmpty()) add("${r.createdExpenseIds.size} bill(s) added")
                         if (r.attachedCount > 0) add("${r.attachedCount} supporting document(s) attached")
                         if (r.duplicates > 0) add("${r.duplicates} possible duplicate(s)")
                     }
-                    Text(parts.joinToString(" · ").ifEmpty { "No files were added" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    if (r.createdExpenseIds.isNotEmpty()) Text("Open each bill to confirm the details and accounting head.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Text(parts.joinToString(" · ").ifEmpty { "No files were added" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSuccessContainer)
+                    if (r.createdExpenseIds.isNotEmpty()) Text("Open each bill to confirm the details and accounting head.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSuccessContainer)
                     r.skipped.forEach { Text("Skipped: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("OK") }
                 }
@@ -430,38 +420,37 @@ fun ImportStatus(state: JobState?, onDismiss: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ExpenseRow(e: ExpenseEntity, attachmentCount: Int, addedBy: String? = null, onClick: () -> Unit) {
+fun ExpenseRow(e: ExpenseEntity, attachmentCount: Int, addedBy: String? = null, shape: Shape = MaterialTheme.shapes.large, onClick: () -> Unit) {
     val cat = e.categoryEnum
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(0.5.dp)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                Icon(categoryIcon(cat ?: e.suggestedEnum), null, tint = MaterialTheme.colorScheme.primary)
-            }
-            Spacer(Modifier.width(12.dp))
+    val cs = MaterialTheme.colorScheme
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = shape, colors = CardDefaults.cardColors(containerColor = cs.card, contentColor = cs.onSurface)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Amber means "waiting for your check"; the accent tint means done.
+            if (e.confirmed) IconBadge(categoryIcon(cat ?: e.suggestedEnum), 44.dp) else IconBadge(categoryIcon(cat ?: e.suggestedEnum), 44.dp, cs.tertiaryContainer, cs.onTertiaryContainer)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(e.vendor.ifBlank { e.nature.ifBlank { "Unreadable bill" } }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${Fmt.date(e.date)} · ${cat?.label ?: "Choose accounting head"}",
-                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (cat == null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    if (!e.confirmed) Pill("Review", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
-                    if (e.trustBlocked) Pill("AI-made?", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
-                    else if (e.needsTrustAck) Pill("Check", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
-                    else if ((e.duplicateOfId ?: 0) > 0 || e.dupNote.isNotBlank() && e.trustAck.isBlank()) Pill("Duplicate?", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
-                    if (e.aiState == "QUEUED") Pill("AI reading…", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
-                    addedBy?.takeIf { it.isNotBlank() }?.let { Pill("By $it", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant) }
-                    if (attachmentCount == 0) Pill("No bill", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
-                    else if (attachmentCount > 1) Pill("$attachmentCount files", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(e.vendor.ifBlank { e.nature.ifBlank { "Unreadable bill" } }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    if (!e.confirmed && (e.amount == null || e.date == null)) { Icon(Icons.Outlined.Warning, "Missing details", tint = cs.tertiary, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)) }
+                    Text(Fmt.inr(e.amount), style = MaterialTheme.typography.titleSmall, color = if (e.amount == null) cs.error else cs.onSurface)
                 }
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(Fmt.inr(e.amount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (e.amount == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                if (e.isForeign && e.foreignAmount != null) Text(com.tareimbursement.app.core.Currencies.format(e.foreignAmount, e.currency), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (e.isMileage) Text("Own vehicle", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!e.confirmed && (e.amount == null || e.date == null)) Icon(Icons.Outlined.Warning, "Missing details", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+                Text("${Fmt.date(e.date)} · ${cat?.label ?: "Choose accounting head"}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (cat == null) cs.tertiary else cs.onSurfaceVariant)
+                if (e.isForeign && e.foreignAmount != null) Text(com.tareimbursement.app.core.Currencies.format(e.foreignAmount, e.currency), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    if (!e.confirmed) Pill("Review", cs.tertiaryContainer, cs.onTertiaryContainer)
+                    if (e.trustBlocked) Pill("AI-made?", cs.errorContainer, cs.onErrorContainer)
+                    else if (e.needsTrustAck) Pill("Check", cs.errorContainer, cs.onErrorContainer)
+                    else if ((e.duplicateOfId ?: 0) > 0 || e.dupNote.isNotBlank() && e.trustAck.isBlank()) Pill("Duplicate?", cs.errorContainer, cs.onErrorContainer)
+                    if (e.aiState == "QUEUED") Pill("AI reading…", cs.primaryContainer, cs.onPrimaryContainer)
+                    if (e.isMileage) Pill("Own vehicle", cs.surfaceVariant, cs.onSurfaceVariant)
+                    addedBy?.takeIf { it.isNotBlank() }?.let { Pill("By $it", cs.surfaceVariant, cs.onSurfaceVariant) }
+                    if (attachmentCount == 0) Pill("No bill", cs.surfaceVariant, cs.onSurfaceVariant)
+                    else if (attachmentCount > 1) Pill("$attachmentCount files", cs.surfaceVariant, cs.onSurfaceVariant)
+                }
             }
         }
     }

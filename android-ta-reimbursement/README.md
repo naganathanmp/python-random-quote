@@ -7,20 +7,46 @@ Bills are read on the phone (text recognition + an optional open-source AI model
 phone). Internet is used only to download that AI model once and, if you turn it on, to share a
 project with your team through your firm's own server.
 
-**Install:** [download TA Reimburse 2, v2.6.1](release/TA-Reimburse-2-v2.6.1.apk), open it on your phone and allow
+**Install:** [download TA Reimburse 2, v2.7.1](release/TA-Reimburse-2-v2.7.1.apk), open it on your phone and allow
 "Install unknown apps" when Android asks. Android 10 or newer.
 
-**Used v2.4.0 or older?** v2.6.1 installs beside it as a separate app, because the old signing key was lost and Android
+**Already on TA Reimburse 2 (v2.6.1)?** Install v2.7.1 over it; your claims stay.
+
+**Used v2.4.0 or older?** TA Reimburse 2 installs beside it as a separate app, because the old signing key was lost and Android
 refuses an update signed with another key. Don't uninstall the old app yet: back up there (Settings → Back up all data),
 restore in TA Reimburse 2 (Settings → Restore from backup), compare, then remove the old app.
 
-**New here?** Start with the 12-page [quick guide (PDF)](docs/TA-Reimburse-Quick-Guide.pdf): install steps and your first claim, made for reading on a phone.
+**New here?** Start with the 13-page [quick guide (PDF)](docs/TA-Reimburse-Quick-Guide.pdf): install steps and your first claim, made for reading on a phone.
+
+## What's new in 2.7.1 - see who added what
+
+- **Excel:** the Annexure's last column, "Bill uploaded by", names the person who added each bill. It stays last on claims split by client.
+- **Claim screen:** a "Team member" button lists one person's bills with their number and sub-total, and works together with "to review". It appears once two people have added bills.
+- **Insights:** "Spend by team member" shows amount, share and number of bills per person, across claims and for the chosen period.
+- **Fix:** own-vehicle and no-bill entries now record who made them. Before, a team member could not edit their own.
+- Installs over 2.6.1. No server change. Includes the new look of 2.7.0, below.
+
+## What's new in 2.7.0 - a new look
+
+_Released as part of 2.7.1._
+
+Built on Google's current Material 3 Expressive design, with the open-source
+[UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) design guide (MIT) as the reference.
+
+- **One clear amount per screen:** a summary card on top, then grouped cards. Every button keeps its name, so nothing has to be relearned.
+- **Scan stays within reach:** beside "Generate TA statement" at the bottom of a claim. It no longer floats over the bill amounts.
+- **Forms in sections:** Assignment, Travel dates, Money, Travellers. Bills waiting for your check are amber.
+- **Submitted claims show their progress:** Sent, Approval, Money back, with one main next step.
+- **New default colours, navy and gold,** and IBM Plex Sans, whose digits line up in lists. Yellow and the other accents are still in Settings → Appearance; if you had yellow, pick it once more.
+- **Readable everywhere:** a test checks 4.5:1 text contrast for every accent in light and dark. Reduce motion makes every change instant.
+
+Font: IBM Plex Sans, SIL Open Font License 1.1 ([licence](docs/licenses/IBM-Plex-Sans-OFL.txt)).
 
 ## What's new in 2.6.1 - a separate app, with a new signing key
 
 - Installs as **TA Reimburse 2** beside the older app, and takes over its claims from a backup file.
 - After a move, the app asks for the weekly backup folder again. It used to show weekly backup as on although it couldn't write to the old folder.
-- Everything from 2.5.0 and 2.6.0 below. The 2.7.0 redesign was tried and taken out again; it stays in the Git history (`9c0bed0`).
+- Everything from 2.5.0 and 2.6.0 below.
 
 ## What's new in 2.6.0 - Personal splits, with one-tap UPI
 

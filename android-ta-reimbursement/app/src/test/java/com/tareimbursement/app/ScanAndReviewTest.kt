@@ -26,6 +26,7 @@ import com.tareimbursement.app.core.ExpenseCategory
 import com.tareimbursement.app.data.AppDatabase
 import com.tareimbursement.app.data.ExpenseEntity
 import com.tareimbursement.app.data.Profile
+import com.tareimbursement.app.data.TravellerEntity
 import com.tareimbursement.app.data.TripEntity
 import com.tareimbursement.app.ui.AppNav
 import com.tareimbursement.app.ui.Routes
@@ -89,13 +90,13 @@ class ScanAndReviewTest {
     private fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     private fun bills(trip: Long) = runBlocking { app.container.repo.expenses.forTrip(trip) }
 
-    private fun open(trip: Long, camera: FakeCamera) {
+    private fun open(trip: Long, camera: FakeCamera, until: String = "Scan bill") {
         rule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides camera) { TaTheme { nav = rememberNavController(); AppNav(nav) } }
         }
         rule.waitForIdle()
         rule.runOnUiThread { nav.navigate(Routes.trip(trip)) }
-        waitText("Scan bill")
+        waitText(until)
     }
 
     @Test fun cameraClosesAfterOnePhoto() {
@@ -105,7 +106,7 @@ class ScanAndReviewTest {
         assertFalse(app.container.prefs.ui.value.batchScan)
         val trip = claim(); val camera = FakeCamera(photos = 5)
         open(trip, camera)
-        rule.onNodeWithContentDescription("Scan bill").performClick()
+        rule.onNodeWithText("Scan bill").performClick()
         waitText("Bill captured")
         rule.waitForIdle()
         assertEquals(1, camera.launches)
@@ -116,8 +117,8 @@ class ScanAndReviewTest {
         app.container.prefs.updateUi { it.copy(batchScan = true) }
         val trip = claim(); val camera = FakeCamera(photos = 2)
         open(trip, camera)
-        rule.onNodeWithContentDescription("Scan bill").performClick()
-        rule.waitUntil(15_000) { bills(trip).size == 2 }
+        rule.onNodeWithText("Scan bill").performClick()
+        rule.waitUntil(15_000) { rule.waitForIdle(); bills(trip).size == 2 }
         assertEquals(3, camera.launches)       // two photos, then Back
     }
 
@@ -149,5 +150,42 @@ class ScanAndReviewTest {
         rule.waitForIdle()
         rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Checked Cab"))
         assertFalse(shown("0 to review"))
+    }
+
+    /** v2.7.1: one team member's bills with their sub-total, alone and together with "to review". */
+    @Test fun teamMemberFilterShowsTheirBillsAndSubTotal() {
+        val repo = app.container.repo
+        val trip = claim()
+        runBlocking {
+            repo.saveTravellers(trip, "Test User", "E1", listOf(TravellerEntity(tripId = trip, name = "Anita Rao")))
+            repo.travellers.forTrip(trip).forEach { repo.travellers.update(it.copy(userUid = if (it.isSelf) "u-me" else "u-anita")) }
+        }
+        fun by(id: Long, name: String, uid: String) = runBlocking { repo.expenses.update(repo.expenses.get(id)!!.copy(addedBy = name, addedByUid = uid)) }
+        by(bill(trip, 24, "My Cab", true), "Test User", "u-me")
+        by(bill(trip, 25, "Anita Cafe", false), "Anita Rao", "u-anita")
+        by(bill(trip, 26, "Anita Hotel", true), "Anita Rao", "u-anita")
+        open(trip, FakeCamera(0), until = "Team member")
+        rule.onNodeWithText("Team member").assertHeightIsAtLeast(32.dp).performClick()
+        waitText("2 bills · ₹510.00")
+        assertEquals(true, shown("3 bills · ₹750.00")) // Everyone
+        rule.onNodeWithText("2 bills · ₹510.00").performClick()
+        waitText("Bills added by Anita Rao")
+        assertEquals(true, shown("₹510.00"))
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Anita Hotel"))
+        assertFalse(shown("My Cab"))
+
+        rule.onNodeWithText("1 to review").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(true, false, false), listOf("Anita Cafe", "Anita Hotel", "My Cab").map(::shown))
+        rule.onNodeWithText("Show all (3)").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("My Cab"))
+    }
+
+    @Test fun noTeamMemberFilterWhenOnePersonAddedEverything() {
+        val trip = claim(); bill(trip, 24, "My Cab", false)
+        open(trip, FakeCamera(0))
+        waitText("1 to review")
+        assertFalse(shown("Team member"))
     }
 }
