@@ -23,12 +23,16 @@ data class BudgetRow(val trip: InsightTrip, val spent: Double, val budget: Doubl
     val used: Double get() = if (budget > 0) spent / budget else 0.0
 }
 
-data class InsightExpense(val tripId: Long, val date: LocalDate?, val amount: Double, val category: ExpenseCategory, val vendor: String)
+data class InsightExpense(val tripId: Long, val date: LocalDate?, val amount: Double, val category: ExpenseCategory, val vendor: String,
+    /** Who added the bill, and their sign-in id when known. */
+    val addedBy: String = "", val addedByUid: String = "")
 
 data class CategoryStat(val category: ExpenseCategory, val total: Double, val count: Int, val share: Double, val average: Double)
 data class VendorStat(val vendor: String, val count: Int, val total: Double, val category: ExpenseCategory)
 data class MonthStat(val month: YearMonth, val total: Double)
 data class HighExpense(val expense: InsightExpense, val tripTitle: String, val reason: String)
+/** Bills added by one person, over all claims in the period. */
+data class MemberStat(val name: String, val total: Double, val count: Int, val share: Double)
 data class ProjectStat(val key: String, val client: String, val total: Double, val claims: Int)
 data class TimelineEntry(val trip: InsightTrip, val total: Double, val settlementDays: Long?)
 
@@ -52,6 +56,7 @@ data class Insights(
     val timeline: List<TimelineEntry>,
     val highlights: List<String>,
     val budgets: List<BudgetRow> = emptyList(),
+    val members: List<MemberStat> = emptyList(),
 )
 
 enum class InsightPeriod(val label: String) { ALL("All time"), THIS_YEAR("This year"), LAST_12_MONTHS("Last 12 months"), FY("This FY (Apr–Mar)") }
@@ -150,8 +155,22 @@ object InsightsEngine {
             averageSettlementDays = if (settlements.isNotEmpty()) settlements.average() else null,
             categories = categories, months = months, topVendors = topVendors, repeated = repeated,
             high = high.sortedByDescending { it.expense.amount }.take(10), projects = projects, timeline = timeline,
-            highlights = highlights, budgets = budgets,
+            highlights = highlights, budgets = budgets, members = memberStats(exps, total),
         )
+    }
+
+    /**
+     * Spend and number of bills per person. The sign-in id joins a person's bills when their name is written
+     * differently on two claims; bills without an id join the person of the same name, if there is only one.
+     */
+    private fun memberStats(exps: List<InsightExpense>, total: Double): List<MemberStat> {
+        fun key(n: String) = n.trim().lowercase(Locale.ROOT)
+        val named = exps.filter { it.addedBy.isNotBlank() }
+        val idsOfName = named.filter { it.addedByUid.isNotBlank() }.groupBy({ key(it.addedBy) }, { it.addedByUid }).mapValues { it.value.toSet() }
+        return named.groupBy { e -> e.addedByUid.ifBlank { idsOfName[key(e.addedBy)]?.singleOrNull() ?: ("name:" + key(e.addedBy)) } }.map { (_, list) ->
+            val sum = list.sumOf { it.amount }
+            MemberStat(list.groupingBy { it.addedBy.trim() }.eachCount().maxBy { it.value }.key, sum, list.size, if (total > 0) sum / total else 0.0)
+        }.sortedWith(compareByDescending<MemberStat> { it.total }.thenBy { it.name })
     }
 
     private fun buildHighlights(

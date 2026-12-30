@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Airlines
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CarRental
@@ -45,6 +49,7 @@ import androidx.compose.material.icons.outlined.LocalLaundryService
 import androidx.compose.material.icons.outlined.LocalParking
 import androidx.compose.material.icons.outlined.LocalTaxi
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Restaurant
@@ -91,6 +96,9 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.tareimbursement.app.container
 import com.tareimbursement.app.core.ExpenseCategory
+import com.tareimbursement.app.data.Adder
+import com.tareimbursement.app.data.AdderTotal
+import com.tareimbursement.app.data.BillAdders
 import com.tareimbursement.app.data.ExpenseEntity
 import com.tareimbursement.app.service.JobState
 import com.tareimbursement.app.service.Sharing
@@ -137,7 +145,7 @@ fun rememberCamera(onCancel: () -> Unit = {}, onCaptured: (Uri) -> Unit): () -> 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TripDetailScreen(tripId: Long, nav: NavHostController) {
     val ctx = LocalContext.current
@@ -191,7 +199,11 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
     // "n to review" filter: only the bills still waiting for the person's check.
     var onlyReview by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    fun filterReview(on: Boolean) { onlyReview = on; scope.launch { listState.scrollToItem(0) } }
+    fun toTop() { scope.launch { listState.scrollToItem(0) } }
+    fun filterReview(on: Boolean) { onlyReview = on; toTop() }
+    // Team member filter: only the bills this person added, with their sub-total.
+    var member by rememberSaveable { mutableStateOf<String?>(null) }
+    var memberMenu by remember { mutableStateOf(false) }
 
     Scaffold(
         floatingActionButton = {
@@ -243,22 +255,38 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
     ) { pad ->
         if (t == null) return@Scaffold
         val total = expenses.sumOf { it.amount ?: 0.0 }
-        val toReview = expenses.count { !it.confirmed }
+        val adders = remember(t.shared, t.ownerUid, people) { BillAdders.of(t, people, c.prefs.profile.value.name) }
+        val byMember = remember(expenses, adders) { adders.totals(expenses) }
+        // Someone whose last bill was deleted is no longer a choice: the list falls back to everyone.
+        val picked = byMember.firstOrNull { it.who.key == member }
+        val shownBills = if (picked == null) expenses else expenses.filter { adders.of(it).key == picked.who.key }
+        val toReview = shownBills.count { !it.confirmed }
         val billRow: @Composable (ExpenseEntity) -> Unit = { e ->
-            ExpenseRow(e, atts.count { it.expenseId == e.id }, addedBy = if (t.shared && e.addedByUid.isNotBlank() && e.addedByUid != myUid) e.addedBy else null) { nav.go(Routes.expense(e.id)) }
+            ExpenseRow(e, atts.count { it.expenseId == e.id }, addedBy = if (byMember.size > 1) adders.of(e).takeIf { !it.isSelf }?.name else null) { nav.go(Routes.expense(e.id)) }
         }
         Column(Modifier.fillMaxSize().padding(pad)) {
         // Stays put above the list, so the count is always in sight.
-        if (expenses.isNotEmpty() && (toReview > 0 || onlyReview)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = onlyReview, onClick = { filterReview(!onlyReview) }, label = { Text("$toReview to review") },
+        if (expenses.isNotEmpty() && (toReview > 0 || onlyReview || byMember.size > 1)) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (toReview > 0 || onlyReview) FilterChip(selected = onlyReview, onClick = { filterReview(!onlyReview) }, label = { Text("$toReview to review") },
                 leadingIcon = { Icon(if (onlyReview) Icons.Outlined.Check else Icons.Outlined.FilterList, null, Modifier.size(18.dp)) })
-            if (onlyReview) FilterChip(selected = false, onClick = { filterReview(false) }, label = { Text("Show all (${expenses.size})") })
+            if (byMember.size > 1) Box {
+                FilterChip(selected = picked != null, onClick = { memberMenu = true },
+                    label = { Text(picked?.who?.let(::adderLabel) ?: "Team member", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp)) },
+                    leadingIcon = { Icon(if (picked != null) Icons.Outlined.Check else Icons.Outlined.Person, null, Modifier.size(18.dp)) },
+                    trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp)) })
+                DropdownMenu(memberMenu, { memberMenu = false }) {
+                    DropdownMenuItem(text = { MemberChoice("Everyone", expenses.size, total) }, onClick = { memberMenu = false; member = null; toTop() })
+                    byMember.forEach { m -> DropdownMenuItem(text = { MemberChoice(adderLabel(m.who), m.bills, m.amount) }, onClick = { memberMenu = false; member = m.who.key; toTop() }) }
+                }
+            }
+            if (onlyReview || picked != null) FilterChip(selected = false, onClick = { member = null; filterReview(false) }, label = { Text("Show all (${expenses.size})") })
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (onlyReview && expenses.isNotEmpty()) {
+            if ((onlyReview || picked != null) && expenses.isNotEmpty()) {
                 item { ImportStatus(importState, onDismiss = { c.jobs.clear(c.jobs.importKey(tripId)) }) }
-                if (toReview == 0) item { EmptyState(Icons.Outlined.Check, "All bills reviewed", "Nothing is waiting for your check. Tap Show all to see every bill.") }
-                items(expenses.filter { !it.confirmed }, key = { it.id }) { e -> billRow(e) }
+                if (picked != null) item { MemberTotal(picked, toReview) }
+                if (onlyReview && toReview == 0) item { EmptyState(Icons.Outlined.Check, "All bills reviewed", "Nothing is waiting for your check. Tap Show all to see every bill.") }
+                items(if (onlyReview) shownBills.filter { !it.confirmed } else shownBills, key = { it.id }) { e -> billRow(e) }
                 return@LazyColumn
             }
             item {
@@ -341,6 +369,29 @@ fun TripDetailScreen(tripId: Long, nav: NavHostController) {
         confirmButton = { TextButton(onClick = { confirmDelete = false; scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { if (t?.shared == true || t?.myRole == "REMOVED") c.sync.forget(tripId); c.repo.deleteTrip(tripId); nav.back() } }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )
+}
+
+private fun adderLabel(a: Adder) = a.name.ifBlank { "No name" } + if (a.isSelf) " (you)" else ""
+
+private fun billCount(n: Int) = if (n == 1) "1 bill" else "$n bills"
+
+/** One line of the team member menu: name, number of bills and sub-total. */
+@Composable
+private fun MemberChoice(name: String, bills: Int, amount: Double) = Column {
+    Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text("${billCount(bills)} · ${Fmt.inr(amount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** The chosen team member's sub-total: all their bills on this claim, reviewed or not. */
+@Composable
+private fun MemberTotal(m: AdderTotal, toReview: Int) = SectionCard {
+    Text("Added by ${adderLabel(m.who)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(8.dp))
+    Row {
+        Stat("Sub-total", Fmt.inr(m.amount), Modifier.weight(1f))
+        Stat("Bills", "${m.bills}", Modifier.weight(1f), MaterialTheme.colorScheme.onSurface)
+        Stat("To review", "$toReview", Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

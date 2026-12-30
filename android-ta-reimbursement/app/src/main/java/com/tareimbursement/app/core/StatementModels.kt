@@ -59,6 +59,8 @@ data class StatementLine(
     val toll: Double? = null,
     /** Short names of the team members this bill is for (template "Team members name"). */
     val teamMembers: String = "",
+    /** Name of the person who added this bill to the claim. */
+    val uploadedBy: String = "",
 ) {
     val isMileage: Boolean get() = mileageKm != null && mileageRate != null
     val isForeign: Boolean get() = Currencies.isForeign(currency) && foreignAmount != null

@@ -301,5 +301,5 @@ data class TripWithStats(
 data class BillLite(val id: Long, val tripId: Long, val dateEpochDay: Long?, val amount: Double?, val vendor: String, val billNo: String)
 data class FilePrint(val expenseId: Long, val sha256: String, val dHash: Long?)
 data class TripTitle(val id: Long, val title: String)
-data class SpendRow(val tripId: Long, val dateEpochDay: Long?, val amount: Double, val category: String?, val suggestedCategory: String?, val vendor: String)
+data class SpendRow(val tripId: Long, val dateEpochDay: Long?, val amount: Double, val category: String?, val suggestedCategory: String?, val vendor: String, val addedBy: String = "", val addedByUid: String = "")
 data class ReviewCount(val tripId: Long, val pending: Int)

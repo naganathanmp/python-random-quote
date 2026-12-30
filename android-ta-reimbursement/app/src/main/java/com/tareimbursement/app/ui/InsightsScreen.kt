@@ -64,7 +64,7 @@ fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
     val c = LocalContext.current.container
     var period by rememberSaveable { mutableStateOf(InsightPeriod.ALL) }
     // v2.2: light rows only (no OCR text), and the figures are worked out off the screen thread.
-    val data by remember { combine(c.repo.trips.observeAll(), c.repo.expenses.observeSpendRows()) { t, rows -> c.repo.insightTrips(t) to c.repo.insightExpenses(rows) } }
+    val data by remember { combine(c.repo.trips.observeAll(), c.repo.expenses.observeSpendRows(), c.repo.travellers.observeAll()) { t, rows, people -> c.repo.insightTrips(t) to c.repo.insightExpenses(rows, t, people) } }
         .collectAsState(initial = null)
     val insights by produceState<Insights?>(null, data, period) {
         val d = data ?: return@produceState
@@ -140,6 +140,23 @@ fun InsightsScreen(nav: NavHostController, modifier: Modifier) {
                         }
                         Bar((cs.total / max).toFloat(), MaterialTheme.colorScheme.primary)
                         Text("${cs.count} bills · avg ${Fmt.inr(cs.average)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        // Only when at least two people added bills; for one person it would repeat the total.
+        if (i.members.size > 1) item {
+            SectionCard(title = "Spend by team member") {
+                Text("By who added the bill", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val max = i.members.maxOf { it.total }.coerceAtLeast(1.0)
+                i.members.forEach { m ->
+                    Column(Modifier.padding(vertical = 5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(m.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${Fmt.inr(m.total)} · ${(m.share * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Bar((m.total / max).toFloat(), MaterialTheme.colorScheme.secondary)
+                        Text(if (m.count == 1) "1 bill" else "${m.count} bills", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -104,6 +104,7 @@ class ExportManager(
         val labelOf = people.associate { it.id to it.label }
         val ents = if (trip.split != SplitMode.NONE) repo.entities.forTrip(tripId) else emptyList()
         val entLabel = ents.associate { it.id to it.label }
+        val adders = com.tareimbursement.app.data.BillAdders.of(trip, people, employee.name)
 
         // Rename every file "DDth Mon YYYY_Amount" (with (1)/(2) for clashes) across the claim.
         val flat = expenses.flatMap { e -> attsByExpense.getValue(e.id).map { e to it } }
@@ -131,7 +132,7 @@ class ExportManager(
                 currency = e.currency, foreignAmount = e.foreignAmount, exchangeRate = e.exchangeRate,
                 entity = e.entityId?.let { entLabel[it] }.orEmpty(), shares = shares,
                 modeOfTravel = e.modeOfTravel, billAvailable = atts.isNotEmpty() && !e.noBill,
-                mileageKm = e.mileageKm, mileageRate = e.mileageRate, toll = e.tollAmount, teamMembers = team,
+                mileageKm = e.mileageKm, mileageRate = e.mileageRate, toll = e.tollAmount, teamMembers = team, uploadedBy = adders.of(e).name,
             )
         }
         val travellers = people.map { TravellerInfo(it.name, it.employeeCode) }.ifEmpty { listOf(TravellerInfo(employee.name, employee.employeeCode)) }

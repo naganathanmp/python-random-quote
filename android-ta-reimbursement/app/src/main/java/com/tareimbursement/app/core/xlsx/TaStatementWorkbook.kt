@@ -17,6 +17,7 @@ import java.util.Locale
  *  - "Annexure-Breakup daywise" – one row per bill: Date, Nature of Expenditure (head), Amount,
  *    Sup Bills Y/N, Remarks, Mode of travel, Team members name, File Name; total, comments,
  *    mandatory-field notes and the accounting-head guidance table.
+ *    The last column, "Bill uploaded by", names the person who added the bill in the app.
  *  - Extras only when used: "Billed to" column + entity split table (split claims) and a
  *    "Team member-wise" sheet (several travellers).
  */
@@ -157,8 +158,9 @@ object TaStatementWorkbook {
         val split = d.isSplit
         val widths = mutableListOf(28.2, 34.3, 18.2, 15.0, 98.4, 46.2, 33.2, 63.9)
         if (split) widths += 34.0
+        widths += 33.2
         widths.forEachIndexed { i, w -> s.width(i + 1, w) }
-        val last = widths.size
+        val last = widths.size // "Bill uploaded by" is always the last column
 
         s.str(1, 1, "ANNEXURE", ann(bold = true, fill = BLUE, h = "center")); s.mergeStyled(1, 1, 1, 7, ann(bold = true, fill = BLUE, h = "center")); s.height(1, 36.0)
         val lb = ann(bold = true, fill = "FFFFFF", h = "left"); val lv = ann(bold = true, fill = "FFFFFF", h = "left", wrap = true)
@@ -168,6 +170,7 @@ object TaStatementWorkbook {
         val hdr = ann(bold = true, fill = "FFFFFF", wrap = true)
         val headers = mutableListOf("Date", "Nature of Expenditure", "Amount ", "Sup Bills  Y/N", "Remarks -Mandatory ", " Mode of travel-Mandatory ", "Team members name ", "File Name")
         if (split) headers += "Billed to (Client Entity)"
+        headers += "Bill uploaded by"
         headers.forEachIndexed { i, h -> s.str(5, i + 1, h, if (i == 7) hdr.copy(hAlign = "center") else hdr) }
         s.height(5, 27.75)
         s.freezeRows = 5
@@ -189,6 +192,7 @@ object TaStatementWorkbook {
             s.str(r, 7, l.teamMembers, wrapCell)
             s.str(r, 8, l.fileReference, wrapCell)
             if (split) s.str(r, 9, l.entity, wrapCell)
+            s.str(r, last, l.uploadedBy, wrapCell)
             s.height(r, 20.15)
             r++
         }

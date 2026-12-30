@@ -56,8 +56,8 @@ interface ExpenseDao {
     @Query("SELECT id, tripId, dateEpochDay, amount, vendor, billNo FROM expenses WHERE deleted = 0 AND id IN (:ids)") suspend fun lite(ids: List<Long>): List<BillLite>
     @Query("SELECT id FROM expenses WHERE deleted = 0 AND amount BETWEEN :lo AND :hi") suspend fun idsByAmount(lo: Double, hi: Double): List<Long>
     @Query("SELECT id FROM expenses WHERE deleted = 0 AND billNo != '' AND " + BILL_KEY_SQL + " = :key") suspend fun idsByBillKey(key: String): List<Long>
-    @Query("SELECT tripId, dateEpochDay, amount, category, suggestedCategory, vendor FROM expenses WHERE deleted = 0 AND amount IS NOT NULL") suspend fun spendRows(): List<SpendRow>
-    @Query("SELECT tripId, dateEpochDay, amount, category, suggestedCategory, vendor FROM expenses WHERE deleted = 0 AND amount IS NOT NULL") fun observeSpendRows(): Flow<List<SpendRow>>
+    @Query("SELECT tripId, dateEpochDay, amount, category, suggestedCategory, vendor, addedBy, addedByUid FROM expenses WHERE deleted = 0 AND amount IS NOT NULL") suspend fun spendRows(): List<SpendRow>
+    @Query("SELECT tripId, dateEpochDay, amount, category, suggestedCategory, vendor, addedBy, addedByUid FROM expenses WHERE deleted = 0 AND amount IS NOT NULL") fun observeSpendRows(): Flow<List<SpendRow>>
     @Query("SELECT tripId, COUNT(*) AS pending FROM expenses WHERE deleted = 0 AND confirmed = 0 GROUP BY tripId") suspend fun pendingReviewCounts(): List<ReviewCount>
     @Query("SELECT * FROM expenses WHERE uid = :uid") suspend fun byUid(uid: String): ExpenseEntity?
     /** Includes soft-deleted rows (sync). */
@@ -105,6 +105,8 @@ interface TravellerDao {
     @Query("SELECT * FROM travellers WHERE tripId = :tripId ORDER BY isSelf DESC, sortOrder, id") suspend fun forTrip(tripId: Long): List<TravellerEntity>
     @Query("SELECT * FROM travellers WHERE uid = :uid") suspend fun byUid(uid: String): TravellerEntity?
     @Query("SELECT * FROM travellers WHERE tripId = :tripId ORDER BY isSelf DESC, sortOrder, id") fun observeForTrip(tripId: Long): Flow<List<TravellerEntity>>
+    @Query("SELECT * FROM travellers ORDER BY tripId, isSelf DESC, sortOrder, id") suspend fun all(): List<TravellerEntity>
+    @Query("SELECT * FROM travellers ORDER BY tripId, isSelf DESC, sortOrder, id") fun observeAll(): Flow<List<TravellerEntity>>
 }
 
 @Dao

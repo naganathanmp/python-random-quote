@@ -43,6 +43,9 @@ class Repository(val db: AppDatabase, val filesDir: File) {
     /** Called after local changes on a shared claim (schedules a sync). Set by the app. */
     @Volatile var onLocalChange: (Long) -> Unit = {}
 
+    /** This phone's person (name, sign-in id), saved with every bill added here. Set by the app. */
+    @Volatile var whoAmI: () -> Pair<String, String> = { "" to "" }
+
     suspend fun touchA(a: AttachmentEntity): AttachmentEntity =
         if (trips.get(a.tripId)?.shared == true) { onLocalChange(a.tripId); a.copy(dirty = true) } else a
 
@@ -214,7 +217,8 @@ class Repository(val db: AppDatabase, val filesDir: File) {
 
     /** Own vehicle trip without a bill: amount = km × rate + toll (template style). */
     suspend fun addMileageExpense(tripId: Long, date: LocalDate?, ratePerKm: Double): Long {
-        val id = expenses.insert(ExpenseEntity(tripId = tripId, dateEpochDay = date?.toEpochDay(), noBill = true, nature = "Own vehicle",
+        val (who, whoUid) = whoAmI()
+        val id = expenses.insert(ExpenseEntity(tripId = tripId, dateEpochDay = date?.toEpochDay(), noBill = true, addedBy = who, addedByUid = whoUid, nature = "Own vehicle",
             category = ExpenseCategory.LOCAL_CONVEYANCE.name, suggestedCategory = ExpenseCategory.LOCAL_CONVEYANCE.name, modeOfTravel = "Car - Own",
             mileageKm = 0.0, mileageRate = ratePerKm, tollAmount = 0.0, amount = 0.0,
             suggestionReason = "Own vehicle: enter the kilometres, rate per km and toll; the amount is calculated."))
@@ -223,7 +227,8 @@ class Repository(val db: AppDatabase, val filesDir: File) {
 
     suspend fun addManualExpense(tripId: Long, date: LocalDate?): Long {
         val cur = trips.get(tripId)?.currency ?: Currencies.INR
-        return expenses.insert(ExpenseEntity(tripId = tripId, dateEpochDay = date?.toEpochDay(), noBill = true, nature = "Manual entry", currency = cur,
+        val (who, whoUid) = whoAmI()
+        return expenses.insert(ExpenseEntity(tripId = tripId, dateEpochDay = date?.toEpochDay(), noBill = true, addedBy = who, addedByUid = whoUid, nature = "Manual entry", currency = cur,
             exchangeRate = if (Currencies.isForeign(cur)) lastRate(tripId, cur) else null,
             suggestionReason = "Manual entry without bill — choose the accounting head."))
     }
@@ -436,15 +441,23 @@ class Repository(val db: AppDatabase, val filesDir: File) {
     }
 
     suspend fun insightData(): Pair<List<InsightTrip>, List<InsightExpense>> =
-        insightTrips(trips.all()) to insightExpenses(expenses.spendRows())
+        trips.all().let { ts -> insightTrips(ts) to insightExpenses(expenses.spendRows(), ts, travellers.all()) }
 
     fun insightTrips(list: List<TripEntity>): List<InsightTrip> = list.map { t ->
         InsightTrip(t.id, t.title, t.clientName, t.projectCode, t.startDate, t.endDate, t.claimStatus, t.advance,
             t.submittedAt?.let { toDate(it) }, t.paidAt?.let { toDate(it) }, t.paidAmount, t.budget)
     }
 
-    fun insightExpenses(rows: List<SpendRow>): List<InsightExpense> = rows.map {
-        InsightExpense(it.tripId, it.dateEpochDay?.let { d -> LocalDate.ofEpochDay(d) }, it.amount, ExpenseCategory.fromName(it.category) ?: ExpenseCategory.fromName(it.suggestedCategory) ?: ExpenseCategory.OTHER, it.vendor)
+    fun insightExpenses(rows: List<SpendRow>, ts: List<TripEntity> = emptyList(), people: List<TravellerEntity> = emptyList()): List<InsightExpense> {
+        val onTrip = people.groupBy { it.tripId }
+        val me = whoAmI().first
+        val adders = ts.associate { it.id to BillAdders.of(it, onTrip[it.id].orEmpty(), me) }
+        return rows.map {
+            val who = adders[it.tripId]?.of(it.addedBy, it.addedByUid)
+            InsightExpense(it.tripId, it.dateEpochDay?.let { d -> LocalDate.ofEpochDay(d) }, it.amount,
+                ExpenseCategory.fromName(it.category) ?: ExpenseCategory.fromName(it.suggestedCategory) ?: ExpenseCategory.OTHER, it.vendor,
+                addedBy = who?.name.orEmpty(), addedByUid = who?.uid.orEmpty())
+        }
     }
 
     companion object {

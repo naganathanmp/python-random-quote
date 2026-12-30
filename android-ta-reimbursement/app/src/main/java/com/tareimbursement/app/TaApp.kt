@@ -31,7 +31,8 @@ class AppContainer(
     companion object { const val HF_TOKEN = "hf_token"; const val SESSION = "server_session"; const val PENDING_SIGN_IN = "pending_sign_in"; const val BACKUP_PASSWORD = "backup_password" }
 
     val prefs = Prefs(context)
-    val repo = Repository(db, context.filesDir)
+    val repo = Repository(db, context.filesDir).also { it.whoAmI = { me() } }
+    private fun me(): Pair<String, String> = prefs.profile.value.name to (supabase.session?.userId ?: "")
     /** App-wide background scope (AI reading, sync). */
     val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     val secrets = com.tareimbursement.app.service.SecretStore(context, cipher)
@@ -41,7 +42,7 @@ class AppContainer(
         context.contentResolver, repo, extractor, context.cacheDir,
         uriAllowed = { com.tareimbursement.app.service.UriPolicy.isAllowedForImport(context, it) },
         aiEnabled = { prefs.aiEnabled && models.installed() != null },
-        whoAmI = { prefs.profile.value.name to (supabase.session?.userId ?: "") },
+        whoAmI = { me() },
     )
     val signing = com.tareimbursement.app.service.SigningIdentity(context)
     val exporter = ExportManager(repo, renderer, identity = { e -> signing.get(e.name, e.employeeCode, e.organisation) }, appVersion = BuildConfig.VERSION_NAME)
