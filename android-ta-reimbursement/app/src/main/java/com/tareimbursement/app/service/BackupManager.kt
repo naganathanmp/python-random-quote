@@ -37,8 +37,8 @@ class BackupManager(
             z.putNextEntry(ZipEntry("ta-backup.txt")); z.write("TA Reimbursement backup v1\n".toByteArray()); z.closeEntry()
             val dbFile = context.getDatabasePath(AppDatabase.NAME)
             addFile(z, dbFile, "db/${AppDatabase.NAME}")
-            File(context.filesDir, "trips").walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") }.forEach { f ->
-                addFile(z, f, "files/" + f.relativeTo(context.filesDir).path)
+            FOLDERS.forEach { d ->
+                File(context.filesDir, d).walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") && !it.name.endsWith(".part") }.forEach { f -> addFile(z, f, "files/" + f.relativeTo(context.filesDir).path) }
             }
             addFile(z, File(dataDir, "shared_prefs/ta_prefs.xml"), "prefs/ta_prefs.xml")
         }
@@ -76,7 +76,7 @@ class BackupManager(
                     if (e.isDirectory) continue
                     val name = e.name.replace('\\', '/')
                     // Only the entries a backup contains; anything else is ignored.
-                    val expected = name == "ta-backup.txt" || name == "db/${AppDatabase.NAME}" || name == "prefs/ta_prefs.xml" || name.startsWith("files/trips/")
+                    val expected = name == "ta-backup.txt" || name == "db/${AppDatabase.NAME}" || name == "prefs/ta_prefs.xml" || FOLDERS.any { name.startsWith("files/$it/") }
                     if (!expected || name.contains("..")) continue
                     if (++count > MAX_ENTRIES) throw IllegalArgumentException("Backup has too many files.")
                     if (name == "ta-backup.txt") marker = true
@@ -107,24 +107,21 @@ class BackupManager(
         val rollback = File(context.cacheDir, "restore-rollback").apply { deleteRecursively(); mkdirs() }
         closeDb()
         val dbParts = listOf(dbFile, File(dbFile.path + "-wal"), File(dbFile.path + "-shm"))
-        val trips = File(context.filesDir, "trips")
         val prefs = File(dataDir, "shared_prefs/ta_prefs.xml")
         try {
             dbParts.filter { it.exists() }.forEach { it.copyTo(File(rollback, "db/${it.name}"), overwrite = true) }
-            if (trips.exists()) trips.copyRecursively(File(rollback, "trips"), overwrite = true)
+            FOLDERS.forEach { d -> File(context.filesDir, d).takeIf { it.exists() }?.copyRecursively(File(rollback, d), overwrite = true) }
             if (prefs.exists()) prefs.copyTo(File(rollback, "ta_prefs.xml"), overwrite = true)
 
             dbParts.forEach { it.delete() }
             File(staging, "db/${AppDatabase.NAME}").copyTo(dbFile, overwrite = true)
-            trips.deleteRecursively()
-            File(staging, "files/trips").takeIf { it.exists() }?.copyRecursively(trips, overwrite = true)
+            FOLDERS.forEach { d -> val to = File(context.filesDir, d); to.deleteRecursively(); File(staging, "files/$d").takeIf { it.exists() }?.copyRecursively(to, overwrite = true) }
             File(staging, "prefs/ta_prefs.xml").takeIf { it.exists() }?.let { prefs.parentFile?.mkdirs(); prefs.writeText(withoutLostFolder(it.readText())) }
         } catch (e: Exception) {
             // Put everything back exactly as it was.
             dbParts.forEach { it.delete() }
             File(rollback, "db").listFiles()?.forEach { it.copyTo(File(dbFile.parentFile, it.name), overwrite = true) }
-            trips.deleteRecursively()
-            File(rollback, "trips").takeIf { it.exists() }?.copyRecursively(trips, overwrite = true)
+            FOLDERS.forEach { d -> val to = File(context.filesDir, d); to.deleteRecursively(); File(rollback, d).takeIf { it.exists() }?.copyRecursively(to, overwrite = true) }
             File(rollback, "ta_prefs.xml").takeIf { it.exists() }?.copyTo(prefs, overwrite = true)
             throw IllegalStateException("Restore failed; your existing data was kept. (${e.message})")
         } finally {
@@ -157,9 +154,11 @@ class BackupManager(
     }
 
     companion object {
+        /** Claim files, and the bill photos of personal splits (v2.8). */
+        private val FOLDERS = listOf("trips", "splits")
         const val MAX_ENTRIES = 20_000
         const val MAX_BYTES = 4L * 1024 * 1024 * 1024
         /** Keep in sync with @Database(version). */
-        const val DB_VERSION = 6
+        const val DB_VERSION = 7
     }
 }

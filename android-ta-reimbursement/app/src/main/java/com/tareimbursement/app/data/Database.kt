@@ -134,7 +134,7 @@ interface MessageDao {
 @Database(
     entities = [TripEntity::class, ExpenseEntity::class, AttachmentEntity::class, TripEventEntity::class, TravellerEntity::class, BillingEntity::class, MessageEntity::class,
         SplitGroup::class, SplitMember::class, SplitEntry::class],
-    version = 6, exportSchema = true,
+    version = 7, exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun trips(): TripDao

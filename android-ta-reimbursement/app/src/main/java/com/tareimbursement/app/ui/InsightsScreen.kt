@@ -243,7 +243,7 @@ private fun statusColor(s: ClaimStatus): Color = when (s) {
 }
 
 @Composable
-private fun Bar(fraction: Float, color: Color) {
+internal fun Bar(fraction: Float, color: Color) {
     Box(Modifier.fillMaxWidth().padding(vertical = 3.dp).height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp))) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0.01f, 1f)).fillMaxHeight().background(color, RoundedCornerShape(4.dp)))
     }

@@ -7,16 +7,31 @@ Bills are read on the phone (text recognition + an optional open-source AI model
 phone). Internet is used only to download that AI model once and, if you turn it on, to share a
 project with your team through your firm's own server.
 
-**Install:** [download TA Reimburse 2, v2.7.1](release/TA-Reimburse-2-v2.7.1.apk), open it on your phone and allow
+**Install:** [download TA Reimburse 2, v2.8.0](release/TA-Reimburse-2-v2.8.0.apk), open it on your phone and allow
 "Install unknown apps" when Android asks. Android 10 or newer.
 
-**Already on TA Reimburse 2 (v2.6.1)?** Install v2.7.1 over it; your claims stay.
+**Already on TA Reimburse 2 (v2.6.1 or later)?** Install v2.8.0 over it; your claims stay.
 
 **Used v2.4.0 or older?** TA Reimburse 2 installs beside it as a separate app, because the old signing key was lost and Android
 refuses an update signed with another key. Don't uninstall the old app yet: back up there (Settings → Back up all data),
 restore in TA Reimburse 2 (Settings → Restore from backup), compare, then remove the old app.
 
-**New here?** Start with the 13-page [quick guide (PDF)](docs/TA-Reimburse-Quick-Guide.pdf): install steps and your first claim, made for reading on a phone.
+**New here?** Start with the 14-page [quick guide (PDF)](docs/TA-Reimburse-Quick-Guide.pdf): install steps and your first claim, made for reading on a phone.
+
+## What's new in 2.8.0 - clearer Personal splits
+
+Claims are unchanged. Personal splits stay apart from claims and are still off until you switch them on.
+
+- **Balances first:** the overview shows what you owe or get from each person across all groups. A group opens with your balance, who owes whom, and the Pay button.
+- **Expense page:** tap an expense for who paid, each person's share, note, photo, comments and edit history.
+- **Every way to split in view, with a line explaining each:** equally, amounts, percent, shares, and the new **Adjust** (split equally, plus something extra for one person). The result for you shows before you save.
+- **Foreign bills:** enter the currency, amount and rate you were charged. Balances stay in rupees.
+- **Bill photo and comments** on an expense. Photos are made smaller, lose hidden details such as location, and are part of the full backup.
+- **Record payment:** write down money already paid between any two people. It says plainly that it doesn't send money; paying by UPI stays a separate button.
+- **Trends:** spending by month, category and person.
+- **Group settings:** rename, people and invitations, Fewer payments, delete.
+- **Sharing status in plain words:** "Only on this phone" says why and what to do; shared groups show when they were last up to date or what is waiting to be sent.
+- **Server:** to share groups, run [`server/splits-setup.sql`](server/splits-setup.sql) once. It now also covers comments and photos, and can be run again over the 2.6 version. Everyone in a shared group should have 2.8.
 
 ## What's new in 2.7.1 - see who added what
 

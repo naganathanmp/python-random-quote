@@ -284,11 +284,13 @@ class WorkflowTest {
         val id = diskRepo.createTrip(TripEntity(title = "Backup trip", clientName = "C", projectCode = "P", location = "", purpose = "", startEpochDay = 20000, endEpochDay = 20001))
         diskRepo.addManualExpense(id, LocalDate.ofEpochDay(20000))
         File(diskRepo.attachmentDir(id), "f.jpg").writeBytes(jpeg)
+        val splitPhoto = File(ctx.filesDir, "splits/p.jpg").apply { parentFile!!.mkdirs(); writeBytes(jpeg) }
         com.tareimbursement.app.data.Prefs(ctx).saveProfile(com.tareimbursement.app.data.Profile(name = "Ravi", employeeCode = "E1"))
         val bm = BackupManager(ctx, { diskDb })
         val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ByteArrayOutputStream().also { bm.backup(it) }.toByteArray() }
 
         // Wipe and restore
+        splitPhoto.delete()
         diskRepo.deleteTrip(id)
         assertNull(diskRepo.trips.get(id))
         bm.restore(bytes.inputStream()) { diskDb.close() }
@@ -298,6 +300,7 @@ class WorkflowTest {
         assertEquals("Backup trip", t!!.title)
         assertEquals(1, reopened.expenses().forTrip(id).size)
         assertTrue(File(ctx.filesDir, "trips/$id/att/f.jpg").exists())
+        assertTrue("bill photos of personal splits come back too", splitPhoto.exists())
         reopened.close()
 
         // Not a backup file

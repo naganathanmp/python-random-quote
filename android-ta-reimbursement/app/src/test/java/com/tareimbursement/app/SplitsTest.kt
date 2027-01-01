@@ -30,6 +30,26 @@ class SplitsTest {
         }
     }
 
+    @Test fun adjustSplitsTheRestEqually() {
+        // ₹1,000 between three, one of whom had a ₹100 dessert: 300 + 100, 300, 300.
+        assertEquals(mapOf("a" to 400_00L, "b" to 300_00L, "c" to 300_00L), Splits.split(1000_00, Mode.ADJUST, mapOf("a" to 100_00, "b" to 0, "c" to 0)).shares)
+        assertEquals("₹50 too much", Splits.split(100_00, Mode.ADJUST, mapOf("a" to 150_00, "b" to 0)).error)
+        assertNotNull(Splits.split(100_00, Mode.ADJUST, emptyMap()).error)
+        assertEquals(mapOf("a" to 100_00L), Splits.split(100_00, Mode.ADJUST, mapOf("a" to 100_00, "b" to 0)).shares)
+        val r = java.util.Random(5)
+        repeat(1000) {
+            val total = 1L + r.nextInt(1_000_000); val n = 1 + r.nextInt(8)
+            val s = Splits.split(total, Mode.ADJUST, (0 until n).associate { i -> "p$i" to r.nextInt((total / n).toInt() + 1).toLong() })
+            assertNull(s.error); assertEquals(total, s.shares.values.sum())
+        }
+    }
+
+    @Test fun foreignAmountsBecomeWholePaise() {
+        assertEquals(1040_00L, Splits.convert("12.5", "83.2")); assertEquals(33L, Splits.convert("0.1", "3.333333"))
+        assertEquals(341_880L, Splits.convert("12.345", "276.938"))
+        for ((a, r) in listOf("" to "83", "10" to "", "0" to "83", "10" to "0", "-1" to "83", "x" to "83", "999999999" to "999")) assertNull("$a at $r", Splits.convert(a, r))
+    }
+
     @Test fun payingTheDebtsAlwaysSettlesTheGroup() {
         val r = java.util.Random(11)
         repeat(1000) {

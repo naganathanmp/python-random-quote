@@ -40,7 +40,7 @@ class SplitSyncTest {
 
     inner class Phone(val person: String, val contact: String, var upi: String) {
         val db = AppDatabase.inMemory(ctx)
-        val repo = SplitRepo(db, { person }, { upi })
+        val repo = SplitRepo(db, { person }, { upi }, File(ctx.cacheDir, "photos-$person").apply { deleteRecursively() })
         var stored: Session? = null
         val client = SupabaseClient({ ServerConfig(server.url("/").toString().trimEnd('/'), "anon-key-for-tests-0123456789") }, object : SessionStore {
             override fun load() = stored
@@ -156,16 +156,79 @@ class SplitSyncTest {
         val a = Phone("Asha", "asha@x.com", "")
         a.repo.createGroup("Goa", listOf("Ravi" to ""))
         a.news(); assertEquals(SplitSync.SETUP, a.sync.problem.value)
-        try { a.sync.invite(a.view().members.first { it.name == "Ravi" }.id, "ravi@x.com"); org.junit.Assert.fail() } catch (e: com.tareimbursement.app.service.sync.ApiException) { assertEquals(404, e.code) }
+        try { a.sync.invite(a.view().members.first { it.name == "Ravi" }.id, "ravi@x.com"); org.junit.Assert.fail() } catch (e: IllegalStateException) { assertEquals(SplitSync.SETUP, e.message) }
+        assertTrue(a.sync.setupNeeded.value); assertEquals(0L, a.sync.syncedAt.value)
         assertFalse(a.view().group.shared)
         a.on = false; val n = fake.requests; a.news(); assertEquals("switched off: no traffic", n, fake.requests)
     }
 
+    @Test fun commentsReachEveryoneAndOnlyTheWriterCanRemoveThem() = runBlocking {
+        val (a, b) = pair()
+        b.repo.comment(b.view().expenses.single(), "  Was breakfast included? "); b.news()
+        assertEquals(listOf("New comment in Goa"), a.news())
+        val m = a.view().comments(a.view().expenses.single()).single()
+        assertEquals("Was breakfast included?", m.note); assertEquals("Ravi", a.view().author(m)); assertFalse(a.view().mine(m))
+        assertEquals("You", b.view().author(b.view().comments(b.view().expenses.single()).single()))
+        assertEquals("comments never change a balance", 600_00L, a.view().mine); assertEquals(a.view().net, b.view().net)
+        a.repo.delete(m.id); a.news()
+        assertEquals("the server keeps it", 1, a.view().comments(a.view().expenses.single()).size)
+        b.repo.delete(b.view().entries.single { it.kind == SplitEntry.COMMENT }.id); b.news(); a.news()
+        assertTrue(a.view().comments(a.view().expenses.single()).isEmpty())
+    }
+
+    @Test fun photoAndForeignBillReachTheOtherPhone() = runBlocking {
+        val (a, b) = pair()
+        val name = a.repo.addPhoto(byteArrayOf(1, 2, 3))
+        val g = a.view(); val self = g.self!!.uid; val ravi = a.uid("Ravi")
+        a.repo.saveExpense(SplitEntry(groupId = g.group.id, title = "Museum", paise = 1040_00, currency = "USD", foreignAmount = "12.5", rate = "83.2", photo = name, mode = "ADJUST",
+            payers = SplitEntry.json(mapOf(self to 1040_00L)), shares = SplitEntry.json(mapOf(self to 500_00L, ravi to 540_00L)), weights = SplitEntry.json(mapOf(self to 0L, ravi to 40_00L))))
+        a.news(); b.news()
+        val e = b.view().expenses.single { it.title == "Museum" }
+        assertEquals(listOf("USD", "12.5", "83.2", "ADJUST", name), listOf(e.currency, e.foreignAmount, e.rate, e.mode, e.photo))
+        assertEquals(listOf<Byte>(1, 2, 3), b.repo.photoFile(name)!!.readBytes().toList())
+        // Sent once only, and no error when the server already has it.
+        assertEquals(1, fake.files.size); a.news(); assertNull(a.sync.problem.value)
+        // Ravi takes the photo off: it goes from both phones.
+        b.repo.saveExpense(e.copy(photo = "")); b.news(); a.news()
+        assertFalse(a.repo.photoFile(name)!!.exists()); assertFalse(b.repo.photoFile(name)!!.exists())
+    }
+
+    @Test fun aPhotoThatCannotBeSentNeverHoldsUpTheExpense() = runBlocking {
+        val (a, b) = pair(); fake.refuseUploads = true
+        val e = a.view().expenses.single(); val name = a.repo.addPhoto(byteArrayOf(1))
+        a.repo.saveExpense(e.copy(title = "Hotel 2", photo = name)); a.news(); b.news()
+        assertEquals("Hotel 2", b.view().expenses.single().title); assertTrue(a.sync.problem.value!!.contains("photo"))
+    }
+
+    @Test fun photoNamesFromElsewhereCantLeaveTheFolder() = runBlocking {
+        val (a, b) = pair()
+        fake.splitEntries.values.single { it.getString("kind") == "EXPENSE" }.let { it.getJSONObject("data").put("photo", "../../ta.db").put("currency", "<b>"); it.put("updated_at", "2027-01-01T00:00:00.000001+00:00") }
+        b.news(); assertEquals("", b.view().expenses.single().photo); assertEquals("INR", b.view().expenses.single().currency)
+        for (n in listOf("../x.jpg", "a.jpg", "", "/etc/passwd")) assertNull(a.repo.photoFile(n))
+    }
+
+    /** A phone on v2.6 or v2.7 keeps its groups and expenses. */
+    @Test fun upgradeFromVersion6KeepsGroups() {
+        val name = "upgrade6.db"; oldDatabase(name, 6) { db ->
+            db.execSQL("INSERT INTO split_groups VALUES (1,'g','Goa',1,0,'',1,0,0)")
+            db.execSQL("INSERT INTO split_members VALUES (1,1,'m','Asha','','','','',1,0)")
+            db.execSQL("INSERT INTO split_entries VALUES (1,1,'e','EXPENSE','Tea',5000,20000,'Food','','EQUAL','{\"m\":5000}','{\"m\":5000}','{}','','','[]','',1,0,0,'')")
+        }
+        val room = androidx.room.Room.databaseBuilder(ctx, AppDatabase::class.java, name).addMigrations(*Migrations.ALL).allowMainThreadQueries().build()
+        try { runBlocking { val e = room.splits().entries(1).single(); assertEquals("Tea", e.title); assertEquals(5000L, e.paise); assertEquals("INR", e.currency); assertEquals("", e.photo) } } finally { room.close(); ctx.deleteDatabase(name) }
+    }
+
     /** A phone on v2.5 (database version 5) keeps its claims and gets the new tables. */
     @Test fun upgradeFromVersion5() {
-        val name = "upgrade5.db"; ctx.deleteDatabase(name)
+        val name = "upgrade5.db"; oldDatabase(name, 5) {}
+        val room = androidx.room.Room.databaseBuilder(ctx, AppDatabase::class.java, name).addMigrations(*Migrations.ALL).allowMainThreadQueries().build()
+        try { runBlocking { SplitRepo(room, { "Asha" }, { "" }).createGroup("Goa", listOf("Ravi" to "")); assertEquals(2, room.splits().members(1).size) } } finally { room.close(); ctx.deleteDatabase(name) }
+    }
+
+    private fun oldDatabase(name: String, version: Int, fill: (SQLiteDatabase) -> Unit) {
+        ctx.deleteDatabase(name)
         val path = ctx.getDatabasePath(name).apply { parentFile?.mkdirs() }
-        val s = listOf(File("schemas"), File("app/schemas")).first { it.exists() }.resolve("com.tareimbursement.app.data.AppDatabase/5.json").let { JSONObject(it.readText()).getJSONObject("database") }
+        val s = listOf(File("schemas"), File("app/schemas")).first { it.exists() }.resolve("com.tareimbursement.app.data.AppDatabase/$version.json").let { JSONObject(it.readText()).getJSONObject("database") }
         SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
             val ents = s.getJSONArray("entities")
             for (i in 0 until ents.length()) {
@@ -174,9 +237,7 @@ class SplitSyncTest {
                 e.optJSONArray("indices")?.let { ix -> for (j in 0 until ix.length()) db.execSQL(ix.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", t)) }
             }
             s.getJSONArray("setupQueries").let { q -> for (i in 0 until q.length()) db.execSQL(q.getString(i)) }
-            db.version = 5
+            fill(db); db.version = version
         }
-        val room = androidx.room.Room.databaseBuilder(ctx, AppDatabase::class.java, name).addMigrations(*Migrations.ALL).allowMainThreadQueries().build()
-        try { runBlocking { SplitRepo(room, { "Asha" }, { "" }).createGroup("Goa", listOf("Ravi" to "")); assertEquals(2, room.splits().members(1).size) } } finally { room.close(); ctx.deleteDatabase(name) }
     }
 }

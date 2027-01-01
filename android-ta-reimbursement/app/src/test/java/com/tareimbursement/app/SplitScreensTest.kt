@@ -50,7 +50,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /** v2.6: switching Personal splits on, adding an expense, and paying with one tap through a stand-in UPI app. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TaApp::class)
+// A plain dialog with a text box never settles in Robolectric at 411 dp wide, so this uses a narrow, tall phone.
+@Config(sdk = [34], application = TaApp::class, qualifiers = "w320dp-h891dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SplitScreensTest {
     @get:Rule val rule = createComposeRule()
@@ -126,7 +127,9 @@ class SplitScreensTest {
         rule.onNodeWithText("Splits").performClick(); waitText("No groups yet")
         rule.onNodeWithText("New group").performClick(); waitText("Group name")
         rule.onNodeWithText("Group name").performTextInput("Goa")
-        rule.onNodeWithText("People, separated by commas").performTextInput("Ravi, Mina")
+        rule.onNodeWithText("Add a person").performTextInput("Ravi")
+        rule.onNodeWithContentDescription("Add person").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Add a person").performTextInput("Mina")          // typed but not added still counts
         rule.onNodeWithText("Create group").performClick()
         waitText("Add your first expense.")
         rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Add expense"))
@@ -151,7 +154,7 @@ class SplitScreensTest {
         assertEquals("upi://pay?pa=ravi@ybl&pn=Ravi&am=450.50&cu=INR&tn=Goa", i.dataString)
         val p = payments(g).single()
         assertEquals("UPI 412345", p.ref); assertEquals(SplitEntry.CONFIRMED, p.status); assertEquals(450_50L, p.paise)
-        waitText("All settled.")
+        waitText("Nobody owes anything.")
     }
 
     @Test fun failedPaymentRecordsNothingAndOffersAnotherWay() {
@@ -185,6 +188,61 @@ class SplitScreensTest {
         waitText("Ravi's UPI ID"); assertTrue(has("No UPI app was found")); assertTrue(has("I already paid another way"))
     }
 
+    private fun scrollTo(t: String) { rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(t)); rule.waitForIdle() }
+
+    @Test fun expenseOpensWithDetailsAndComments() {
+        val g = debt(); open(Routes.split(g)); waitText("You owe Ravi"); assertTrue(has("Only on this phone")); assertTrue("who owes whom and Pay are on the first screen", has("Pay ₹450.50"))
+        scrollTo("Dinner"); rule.onNodeWithText("Dinner").performClick(); waitText("Split equally")
+        scrollTo("Write a comment"); rule.onNodeWithText("Write a comment").performTextInput("With tip?")
+        scrollTo("Add comment"); rule.onNodeWithText("Add comment").performClick()
+        waitFor { runBlocking { app.container.splits.dao.entries(g).any { it.kind == SplitEntry.COMMENT && it.note == "With tip?" } } }
+        rule.onNodeWithContentDescription("Delete expense").performClick(); waitText("Delete this expense?")
+        rule.onNodeWithText("Delete").performClick()
+        waitText("Add your first expense.")
+    }
+
+    @Test fun anyPaymentCanBeWrittenDown() {
+        val g = debt(); open(Routes.split(g)); waitText("You owe Ravi")
+        scrollTo("Record payment"); rule.onNodeWithText("Record payment").performClick(); waitText("it doesn't send any money")
+        rule.onNodeWithContentDescription("Paid by Ravi").performScrollTo().performClick(); rule.waitForIdle()   // turns the direction round
+        rule.onNodeWithContentDescription("Paid by You").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Bank transfer").performScrollTo().performClick()
+        rule.onNodeWithText("Record").performClick()
+        waitFor { payments(g).singleOrNull()?.let { it.ref == "Bank transfer" && it.paise == 450_50L } == true }
+        val me = runBlocking { app.container.splits.dao.members(g).first { it.isSelf }.uid }
+        assertEquals(me, payments(g).single().from); waitText("All settled")
+    }
+
+    @Test fun adjustedForeignExpenseIsSavedAndReopensAsTyped() {
+        val g = debt(); open(Routes.splitExpense(g, 0)); waitText("What was it for?")
+        rule.onNodeWithText("What was it for?").performTextInput("Boat")
+        rule.onNodeWithText("Amount").performTextInput("10")
+        rule.onNodeWithText("INR – Indian Rupee").performScrollTo().performClick(); waitText("USD – US Dollar")
+        rule.onNodeWithText("USD – US Dollar").performClick(); waitText("Rupees for 1 USD")
+        rule.onNodeWithText("Rupees for 1 USD").performTextInput("80"); waitText("= ₹800")
+        scrollTo("How is it split?"); rule.onNodeWithText("Adjust").performScrollTo().performClick(); waitText("Type only what someone owes on top")
+        rule.onNodeWithContentDescription("Adjust: Ravi").performScrollTo().performTextInput("100"); waitText("You get back ₹450")
+        scrollTo("Save"); rule.onNodeWithText("Save").performClick()
+        fun boat() = runBlocking { app.container.splits.dao.entries(g).firstOrNull { it.title == "Boat" } }
+        waitFor { boat() != null }
+        val e = boat()!!; assertEquals(800_00L, e.paise); assertEquals("USD", e.currency); assertEquals(setOf(450_00L, 350_00L), e.owed.values.toSet())
+        rule.runOnUiThread { nav.navigate(Routes.splitExpense(g, e.id)) }; waitText("Edit expense")
+        scrollTo("Save"); rule.onNodeWithText("Save").performClick(); rule.waitForIdle()
+        waitFor { boat()!!.log.contains("edited this") }
+        assertEquals(e.owed, boat()!!.owed); assertEquals(e.weights, boat()!!.weights); assertEquals("10", boat()!!.foreignAmount)
+    }
+
+    @Test fun overviewShowsEachPersonAcrossGroups() {
+        val g = debt(); runBlocking {
+            val r = app.container.splits; val h = r.createGroup("Flat", listOf("ravi " to "")); val m = r.dao.members(h); val me = m.first { it.isSelf }.uid; val ravi = m.first { !it.isSelf }.uid
+            r.saveExpense(SplitEntry(groupId = h, title = "Rent", paise = 1000_00, payers = SplitEntry.json(mapOf(me to 1000_00L)), shares = SplitEntry.json(mapOf(ravi to 1000_00L))))
+        }
+        open(null); waitText("Splits"); rule.onNodeWithText("Splits").performClick(); waitText("Between you and others")
+        assertTrue(has("₹549.50")); assertTrue(has("Nobody else can see your groups yet"))
+        rule.onNodeWithText("Flat, Goa").performClick(); waitText("Goa: you owe ₹450.50")
+        rule.onNodeWithText("Goa: you owe ₹450.50").performClick(); waitText("You owe Ravi"); assertTrue(g > 0)
+    }
+
     @Test fun controlsAreNamedAndLargeEnough() {
         installPhonePe(); val g = debt(); val problems = mutableListOf<String>()
         fun audit(screen: String) {
@@ -200,9 +258,11 @@ class SplitScreensTest {
             }
         }
         open(Routes.split(g)); waitText("You owe Ravi"); audit("Group")
-        rule.runOnUiThread { nav.navigate(Routes.splitPeople(g)) }; waitText("Not invited"); audit("People")
+        rule.runOnUiThread { nav.navigate(Routes.splitPeople(g)) }; waitText("Not invited"); audit("Group settings")
         rule.runOnUiThread { nav.navigate(Routes.splitExpense(g, 0)) }; waitText("What was it for?"); audit("Expense")
         rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Save")); rule.waitForIdle(); audit("Expense, end")
+        rule.runOnUiThread { nav.navigate(Routes.splitEntry(g, 1)) }; waitText("Write a comment"); audit("Details")
+        rule.runOnUiThread { nav.navigate(Routes.splitTrends(g)) }; waitText("By category"); audit("Trends")
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
 }

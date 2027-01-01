@@ -22,8 +22,8 @@ android {
         applicationId = "com.tareimbursement.app2"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "2.7.1"
+        versionCode = 19
+        versionName = "2.8.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Real phones only (ARM); keeps the ML Kit OCR native library small.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

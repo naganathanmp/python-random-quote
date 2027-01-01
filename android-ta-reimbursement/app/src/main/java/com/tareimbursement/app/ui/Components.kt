@@ -269,10 +269,10 @@ fun DateField(label: String, value: LocalDate?, onChange: (LocalDate) -> Unit, m
 fun parseMoney(s: String): Double? = s.replace(",", "").replace("₹", "").trim().toDoubleOrNull()?.takeIf { it >= 0 && it < 100_000_000 }
 
 @Composable
-fun MoneyField(label: String, text: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, isError: Boolean = false, supporting: String? = null) {
+fun MoneyField(label: String, text: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, isError: Boolean = false, supporting: String? = null, prefix: String = "₹ ") {
     OutlinedTextField(
         value = text, onValueChange = { v -> if (v.length <= 14 && v.all { it.isDigit() || it == '.' || it == ',' }) onChange(v) },
-        label = { Text(label) }, prefix = { Text("₹ ") }, singleLine = true, isError = isError,
+        label = { Text(label) }, prefix = { Text(prefix) }, singleLine = true, isError = isError,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         supportingText = supporting?.let { { Text(it) } }, modifier = modifier.fillMaxWidth(),
     )

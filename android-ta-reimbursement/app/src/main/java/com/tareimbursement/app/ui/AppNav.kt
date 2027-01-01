@@ -69,6 +69,8 @@ object Routes {
     fun split(id: Long) = "split/$id"
     fun splitPeople(id: Long) = "split/$id/people"
     fun splitExpense(id: Long, entry: Long) = "split/$id/expense/$entry"
+    fun splitEntry(id: Long, entry: Long) = "split/$id/entry/$entry"
+    fun splitTrends(id: Long) = "split/$id/trends"
     const val VERIFY = "verify"
     const val ACCOUNT = "account"
 }
@@ -110,6 +112,8 @@ fun AppNav(nav: NavHostController = rememberNavController()) {
         composable("team/{id}", idArg) { TeamScreen(it.arguments!!.getLong("id"), nav) }
         composable("split/{id}", idArg) { SplitGroupScreen(it.arguments!!.getLong("id"), nav) }
         composable("split/{id}/people", idArg) { SplitPeopleScreen(it.arguments!!.getLong("id"), nav) }
+        composable("split/{id}/trends", idArg) { SplitTrendsScreen(it.arguments!!.getLong("id"), nav) }
+        composable("split/{id}/entry/{entry}", idArg + navArgument("entry") { type = NavType.LongType }) { SplitDetailScreen(it.arguments!!.getLong("id"), it.arguments!!.getLong("entry"), nav) }
         composable("split/{id}/expense/{entry}", idArg + navArgument("entry") { type = NavType.LongType }) { SplitExpenseScreen(it.arguments!!.getLong("id"), it.arguments!!.getLong("entry"), nav) }
         composable(Routes.VERIFY) { VerifyScreen(nav) }
         composable(Routes.ACCOUNT) { AccountScreen(nav) }

@@ -1,4 +1,4 @@
--- TA Reimburse v2.6 - Personal splits (shared spending that is never claimed from a client)
+-- TA Reimburse v2.8 - Personal splits (shared spending that is never claimed from a client)
 -- Run once, after supabase-setup.sql: Dashboard > SQL Editor > New query > paste > Run.
 -- Safe to re-run. It only adds things: no claim, bill, file or message is read or changed.
 -- Row-level security: a person only ever sees the groups they created or joined.
@@ -29,7 +29,7 @@ create index if not exists split_members_contact on public.split_members(contact
 create table if not exists public.split_entries (
   id          uuid primary key,
   group_id    uuid not null references public.split_groups(id) on delete cascade,
-  kind        text not null check (kind in ('EXPENSE','PAYMENT','REQUEST')),
+  kind        text not null check (kind in ('EXPENSE','PAYMENT','REQUEST','COMMENT')),
   status      text not null default '',
   data        jsonb not null,
   deleted     boolean not null default false,
@@ -37,6 +37,9 @@ create table if not exists public.split_entries (
   updated_by  uuid default auth.uid(),
   updated_at  timestamptz not null default now()
 );
+-- v2.8: comments (also when the v2.6 script was run before).
+alter table public.split_entries drop constraint if exists split_entries_kind_check;
+alter table public.split_entries add constraint split_entries_kind_check check (kind in ('EXPENSE','PAYMENT','REQUEST','COMMENT'));
 create index if not exists split_entries_group_updated on public.split_entries(group_id, updated_at, id);
 
 -- ---------------------------------------------------------------- helpers
@@ -136,13 +139,25 @@ begin
 
   if jsonb_typeof(d) <> 'object' or jsonb_typeof(d -> 'amount') is distinct from 'number' then raise exception 'The amount is missing'; end if;
   amt := (d ->> 'amount')::numeric;
+
+  if new.kind = 'COMMENT' then
+    -- Text about one expense of this group; only its writer can change or remove it.
+    if tg_op = 'UPDATE' and old.created_by is distinct from auth.uid() then raise exception 'Only the writer can change a comment'; end if;
+    if amt <> 0 or coalesce(d -> 'payers', '{}') <> '{}' or coalesce(d -> 'shares', '{}') <> '{}' or new.status <> '' then raise exception 'A comment has no amount'; end if;
+    if length(trim(coalesce(d ->> 'note', ''))) not between 1 and 500 or length(d::text) > 4000 then raise exception 'A comment is 1 to 500 characters'; end if;
+    if not exists (select 1 from public.split_entries e where e.group_id = new.group_id and e.kind = 'EXPENSE' and e.id::text = d ->> 'ref') then raise exception 'The expense is not in this group'; end if;
+    return new;
+  end if;
   if amt < 1 or amt > 1000000000 or amt % 1 <> 0 then raise exception 'The amount must be between 1 paisa and 1 crore rupees'; end if;
   if public.ta_split_sum(new.group_id, d -> 'payers') <> amt then raise exception 'What people paid does not add up to the amount'; end if;
   if public.ta_split_sum(new.group_id, d -> 'shares') <> amt then raise exception 'The split does not add up to the amount'; end if;
   if not (public.ta_text_ok(d, 'title', 100) and public.ta_text_ok(d, 'note', 500) and public.ta_text_ok(d, 'ref', 60)
-          and public.ta_text_ok(d, 'category', 40) and public.ta_text_ok(d, 'mode', 20)) or length(d::text) > 40000 then
+          and public.ta_text_ok(d, 'category', 40) and public.ta_text_ok(d, 'mode', 20)
+          and public.ta_text_ok(d, 'foreignAmount', 20) and public.ta_text_ok(d, 'fxRate', 20)) or length(d::text) > 40000 then
     raise exception 'A text field is too long';
   end if;
+  if coalesce(d ->> 'currency', 'INR') !~ '^[A-Z]{3}$' then raise exception 'Currency must be a 3-letter code'; end if;
+  if coalesce(d ->> 'photo', '') !~ '^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg)?$' then raise exception 'Unknown photo name'; end if;
   if not public.ta_num_ok(d, 'date', 7305, (current_date - date '1970-01-01') + 400) then raise exception 'The date is out of range'; end if;
 
   if new.kind = 'EXPENSE' then
@@ -217,6 +232,20 @@ drop policy if exists split_entries_update on public.split_entries;
 create policy split_entries_select on public.split_entries for select to authenticated using (public.ta_split_member(group_id));
 create policy split_entries_insert on public.split_entries for insert to authenticated with check (public.ta_split_member(group_id) and created_by = auth.uid());
 create policy split_entries_update on public.split_entries for update to authenticated using (public.ta_split_member(group_id)) with check (public.ta_split_member(group_id));
+
+-- ---------------------------------------------------------------- bill photos (private bucket, v2.8)
+
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('split-photos', 'split-photos', false, 5242880)
+on conflict (id) do update set public = false, file_size_limit = 5242880;
+
+-- Stored as split-photos/<group id>/<file id>.jpg. Members add and see them; nobody can replace one.
+drop policy if exists split_photos_read on storage.objects;
+drop policy if exists split_photos_insert on storage.objects;
+create policy split_photos_read on storage.objects for select to authenticated
+  using (case when bucket_id = 'split-photos' and (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$' then public.ta_split_member(((storage.foldername(name))[1])::uuid) else false end);
+create policy split_photos_insert on storage.objects for insert to authenticated
+  with check (case when bucket_id = 'split-photos' and (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$' then public.ta_split_member(((storage.foldername(name))[1])::uuid) else false end);
 
 -- Signed-out (anon) users get nothing; signed-in users can't delete rows, only mark them deleted.
 revoke all on public.split_groups, public.split_members, public.split_entries from anon, authenticated;

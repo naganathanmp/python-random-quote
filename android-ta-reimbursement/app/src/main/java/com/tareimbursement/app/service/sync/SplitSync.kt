@@ -36,6 +36,12 @@ class SplitSync(
     private val _problem = MutableStateFlow<String?>(null)
     /** What the person should know about the last sync; null when all is well. */
     val problem: StateFlow<String?> = _problem
+    private val _setupNeeded = MutableStateFlow(false)
+    /** The team server answers, but has no Personal splits tables yet: groups can't be shared. */
+    val setupNeeded: StateFlow<Boolean> = _setupNeeded
+    private val _syncedAt = MutableStateFlow(0L)
+    /** When this phone last had everything from the server; 0 before that. */
+    val syncedAt: StateFlow<Long> = _syncedAt
     private val retryAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val fullAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -64,7 +70,7 @@ class SplitSync(
         require(SupabaseClient.isValidContact(c)) { "Enter a valid e-mail or mobile number" }
         val m = dao.member(memberId) ?: error("Person not found")
         require(dao.members(m.groupId).none { it.id != m.id && it.contact == c && it.status != "REMOVED" }) { "Someone else in this group already uses $c" }
-        share(m.groupId)
+        try { share(m.groupId) } catch (e: ApiException) { if (e.code == 404) { _setupNeeded.value = true; _problem.value = SETUP; error(SETUP) } else throw e }
         val fresh = dao.member(memberId) ?: error("Person not found")
         if (fresh.status != "JOINED") dao.update(fresh.copy(contact = c, status = "INVITED", dirty = true))
         syncAll()
@@ -78,7 +84,7 @@ class SplitSync(
             try {
                 val s = me()
                 client.rpc("accept_split_invites", JSONObject().put("my_name", myName().take(60)).put("my_upi", myUpi().takeIf { UpiLink.isValidId(it) }.orEmpty()))
-                _problem.value = null
+                _problem.value = null; _setupNeeded.value = false
                 // My own changes to groups and people go first, so an invitation and its expenses arrive together.
                 for (g in dao.groups().filter { it.shared && it.ownerUid == s.userId && it.dirty }) { pushGroup(g); dao.group(g.id)?.let { cur -> if (cur == g) dao.update(cur.copy(dirty = false)) } }
                 val news = mutableListOf<String>()
@@ -97,10 +103,11 @@ class SplitSync(
                     if (self?.userUid == s.userId && g.ownerUid != s.userId) { dao.update(g.copy(shared = false)); dao.update(self.copy(status = "REMOVED")) }
                 }
                 failure?.let { throw it }
+                _syncedAt.value = now()
                 SplitNews(news.distinct())
             } catch (e: ApiException) {
                 // 404: this server has not been given the Personal splits tables yet.
-                if (e.code == 404) { _problem.value = SETUP; AppLog.w("splits", "server not set up for splits", e); return@withLock SplitNews() }
+                if (e.code == 404) { _problem.value = SETUP; _setupNeeded.value = true; AppLog.w("splits", "server not set up for splits", e); return@withLock SplitNews() }
                 _problem.value = e.message; throw e
             } catch (e: java.io.IOException) { _problem.value = "No connection. Changes will be sent when you're back online."; throw e }
         }
@@ -133,7 +140,30 @@ class SplitSync(
         pullMembers(g, s)
         if (g.deleted) return
         pullEntries(g, s, news, quiet = first)
+        syncPhotos(g, send = true)          // first, so the others find the photo when the expense arrives
         pushEntries(g)
+        syncPhotos(g, send = false)
+    }
+
+    /** Bill photos: sends mine, fetches the others'. A photo that fails never holds up an expense. */
+    private suspend fun syncPhotos(g: SplitGroup, send: Boolean) {
+        for (e in dao.entries(g.id)) {
+            val f = repo.photoFile(e.photo) ?: continue
+            if (e.deleted || f.exists() != send) continue
+            val key = "splitphoto:${e.photo}"; val path = "${g.uid}/${e.photo}"
+            if (send && cursors.get(key).isNotBlank() || (retryAt[key] ?: 0L) > now()) continue
+            try {
+                if (send) try { client.upload(path, f, "image/jpeg", PHOTOS, replace = false) } catch (x: ApiException) { if (x.code != 409 && x.message?.contains("already exists", true) != true) throw x }
+                else { f.parentFile?.mkdirs(); client.download(path, f, PHOTOS) }
+                cursors.put(key, "1")
+            } catch (x: ApiException) {
+                if (x.code == 401 || x.code == 429 || x.code >= 500) throw x
+                retryAt[key] = now() + SyncEngine.CHECK_MS
+                AppLog.w("splits", "a bill photo could not be exchanged", x)
+                // Not there yet: the other phone is still sending it.
+                if (send) _problem.value = _problem.value ?: "One bill photo could not be sent. It will be tried again."
+            }
+        }
     }
 
     private suspend fun pullMembers(g: SplitGroup, s: Session) {
@@ -171,7 +201,7 @@ class SplitSync(
                     val log = SplitEvent.json(SplitEvent.parse(old.log) + SplitEvent.parse(r.getJSONObject("data").optString("log")))
                     if (log != old.log) dao.update(old.copy(log = log)); continue
                 }
-                val n = fromServer(r, g.id, old); if (old == null) dao.insert(n) else dao.update(n)
+                val n = fromServer(r, g.id, old); if (old == null) dao.insert(n) else { dao.update(n); if (old.photo != n.photo) repo.discardPhoto(old.photo) }
                 if (quiet || r.optString("updated_by") == s.userId || n.deleted) continue
                 val statusNew = old?.status != n.status
                 when {
@@ -179,6 +209,7 @@ class SplitSync(
                     n.kind == SplitEntry.PAYMENT && n.status == SplitEntry.SENT && n.to == self && statusNew -> news += "${name(n.from)} says they paid you in ${g.name}. Check your bank, then confirm"
                     n.kind == SplitEntry.PAYMENT && n.status == SplitEntry.CONFIRMED && n.from == self && statusNew -> news += "${name(n.to)} confirmed your payment in ${g.name}"
                     n.kind == SplitEntry.PAYMENT && n.status == SplitEntry.REJECTED && n.from == self && statusNew -> news += "${name(n.to)} hasn't received your payment in ${g.name}"
+                    n.kind == SplitEntry.COMMENT && old == null -> news += "New comment in ${g.name}"
                     n.kind == SplitEntry.EXPENSE && old == null && self in n.owed -> news += "New shared expense in ${g.name}"
                 }
             }
@@ -211,19 +242,23 @@ class SplitSync(
 
     private fun toServer(e: SplitEntry) = JSONObject().put("title", e.title).put("amount", e.paise).put("date", e.epochDay).put("category", e.category).put("note", e.note).put("mode", e.mode)
         .put("payers", JSONObject(e.payers)).put("shares", JSONObject(e.shares)).put("weights", JSONObject(e.weights)).put("ref", e.ref).put("log", e.log)
+        .put("currency", e.currency).put("foreignAmount", e.foreignAmount).put("fxRate", e.rate).put("photo", e.photo)
 
     private fun fromServer(r: JSONObject, groupId: Long, old: SplitEntry?): SplitEntry {
         val d = r.getJSONObject("data")
+        val cur = d.optString("currency", "INR").takeIf { Regex("^[A-Z]{3}$").matches(it) } ?: "INR"
         return SplitEntry(
             id = old?.id ?: 0, groupId = groupId, uid = r.getString("id"), kind = r.getString("kind"), title = d.optString("title"), paise = d.getLong("amount"),
             epochDay = d.optLong("date"), category = d.optString("category", "Other"), note = d.optString("note"), mode = d.optString("mode", "EQUAL"),
             payers = d.getJSONObject("payers").toString(), shares = d.getJSONObject("shares").toString(), weights = d.optJSONObject("weights")?.toString() ?: "{}",
             status = r.optString("status"), ref = d.optString("ref"), log = d.optString("log", "[]"), createdByUid = r.optString("created_by"),
             updatedAt = SyncEngine.parseTime(r.getString("updated_at")) ?: now(), dirty = false, deleted = r.optBoolean("deleted"), stamp = r.getString("updated_at"),
+            currency = cur, foreignAmount = d.optString("foreignAmount").take(20), rate = d.optString("fxRate").take(20), photo = d.optString("photo").takeIf { repo.photoFile(it) != null }.orEmpty(),
         )
     }
 
     companion object {
+        private const val PHOTOS = "split-photos"
         private const val PAGE = 200
         private const val REFUSED = "One entry could not be sent."
         const val SETUP = "Your team server isn't set up for Personal splits yet. The person who set it up needs to run splits-setup.sql once. Until then, groups stay on this phone."

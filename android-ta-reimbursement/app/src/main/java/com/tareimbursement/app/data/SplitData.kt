@@ -13,6 +13,7 @@ import com.tareimbursement.app.core.Splits
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 
@@ -50,7 +51,7 @@ data class SplitMember(
     val dirty: Boolean = false,
 )
 
-/** An expense, a payment between two people, or a request for a payment. */
+/** An expense, a payment between two people, a request for a payment, or a comment on an expense. */
 @Entity(
     tableName = "split_entries", indices = [Index("groupId"), Index(value = ["uid"], unique = true)],
     foreignKeys = [ForeignKey(entity = SplitGroup::class, parentColumns = ["id"], childColumns = ["groupId"], onDelete = ForeignKey.CASCADE)],
@@ -73,7 +74,7 @@ data class SplitEntry(
     val weights: String = "{}",
     /** Payment: SENT, CONFIRMED, REJECTED. Request: OPEN, DECLINED. */
     val status: String = "",
-    /** UPI reference number, or "Cash". */
+    /** Payment: UPI reference number, or "Cash". Comment: the uid of the expense it is about. */
     val ref: String = "",
     /** JSON list of {by, at, what}: the entry's history. */
     val log: String = "[]",
@@ -83,6 +84,13 @@ data class SplitEntry(
     val deleted: Boolean = false,
     /** The server's updated_at of the copy on this phone. */
     val stamp: String = "",
+    /** v2.8: what the bill was in. [paise] always holds the rupee value, which is what is split. */
+    val currency: String = "INR",
+    /** For a foreign bill, the amount and the rupees per unit as typed. */
+    val foreignAmount: String = "",
+    val rate: String = "",
+    /** File name of the bill photo in [SplitRepo.photoDir]. */
+    val photo: String = "",
 ) {
     val paid: Map<String, Long> get() = mapOf(payers)
     val owed: Map<String, Long> get() = mapOf(shares)
@@ -93,7 +101,7 @@ data class SplitEntry(
     val counts: Boolean get() = !deleted && (kind == EXPENSE || kind == PAYMENT && status == CONFIRMED)
 
     companion object {
-        const val EXPENSE = "EXPENSE"; const val PAYMENT = "PAYMENT"; const val REQUEST = "REQUEST"
+        const val EXPENSE = "EXPENSE"; const val PAYMENT = "PAYMENT"; const val REQUEST = "REQUEST"; const val COMMENT = "COMMENT"
         const val SENT = "SENT"; const val CONFIRMED = "CONFIRMED"; const val REJECTED = "REJECTED"
         const val OPEN = "OPEN"; const val DECLINED = "DECLINED"
         fun json(m: Map<String, Long>): String = JSONObject().apply { m.forEach { (k, v) -> put(k, v) } }.toString()
@@ -137,12 +145,13 @@ interface SplitDao {
     @Query("SELECT * FROM split_entries WHERE id = :id") suspend fun entry(id: Long): SplitEntry?
     @Query("SELECT * FROM split_entries WHERE uid = :uid") suspend fun entryByUid(uid: String): SplitEntry?
     @Query("SELECT * FROM split_entries WHERE groupId = :g AND dirty = 1 ORDER BY id") suspend fun dirtyEntries(g: Long): List<SplitEntry>
+    @Query("SELECT COUNT(*) FROM split_entries WHERE photo = :name") suspend fun withPhoto(name: String): Int
     /** Marks as uploaded only if it was not edited again during the upload. */
     @Query("UPDATE split_entries SET dirty = 0 WHERE id = :id AND updatedAt = :at") suspend fun uploaded(id: Long, at: Long)
 }
 
 /** All changes to personal splits on this phone. */
-class SplitRepo(private val db: AppDatabase, private val myName: () -> String, private val myUpi: () -> String) {
+class SplitRepo(private val db: AppDatabase, private val myName: () -> String, private val myUpi: () -> String, val photoDir: File = File(System.getProperty("java.io.tmpdir"), "splits")) {
     val dao: SplitDao get() = db.splits()
     /** Called after a change to a group that is on the server. */
     var onChange: () -> Unit = {}
@@ -159,7 +168,36 @@ class SplitRepo(private val db: AppDatabase, private val myName: () -> String, p
         g
     }
 
-    suspend fun saveGroup(g: SplitGroup) { dao.update(g.copy(dirty = true)); changed(g.id) }
+    suspend fun saveGroup(g: SplitGroup) {
+        dao.update(g.copy(name = g.name.trim().take(60).ifBlank { dao.group(g.id)?.name ?: "Group" }, dirty = true))
+        if (g.deleted) dao.entries(g.id).forEach { dropPhoto(it.photo) }
+        changed(g.id)
+    }
+
+    // ------------------------------------------------------------ bill photos
+    /** The file for a photo, or null when the name is not one this app makes (it can come from another phone). */
+    fun photoFile(name: String): File? = if (PHOTO.matches(name)) File(photoDir, name) else null
+    private fun dropPhoto(name: String) { photoFile(name)?.delete() }
+    /** Keeps a smaller copy of the picture, without its hidden details such as the place it was taken. */
+    fun addPhoto(jpeg: ByteArray): String {
+        val name = "${UUID.randomUUID()}.jpg"
+        photoDir.mkdirs(); File(photoDir, name).writeBytes(jpeg); return name
+    }
+    /** A photo that was picked but never saved with an expense. */
+    suspend fun discardPhoto(name: String) { if (dao.withPhoto(name) == 0) dropPhoto(name) }
+
+    /** Removes photos that were picked but never saved, a day later. */
+    suspend fun cleanPhotos(now: Long = System.currentTimeMillis()) {
+        photoDir.listFiles().orEmpty().filter { now - it.lastModified() > 24L * 3600 * 1000 && dao.withPhoto(it.name) == 0 }.forEach { it.delete() }
+    }
+
+    // ------------------------------------------------------------ comments
+    suspend fun comment(expense: SplitEntry, text: String) {
+        val t = text.trim().take(500)
+        require(t.isNotBlank()) { "Write a comment first" }
+        dao.insert(SplitEntry(groupId = expense.groupId, kind = SplitEntry.COMMENT, paise = 0, note = t, payers = "{}", shares = "{}", ref = expense.uid, log = event("[]", "added this"), dirty = true))
+        changed(expense.groupId)
+    }
 
     suspend fun addMember(groupId: Long, name: String): Long {
         val n = name.trim().take(60)
@@ -188,17 +226,20 @@ class SplitRepo(private val db: AppDatabase, private val myName: () -> String, p
         require(e.paise in 1..Splits.MAX_PAISE) { "Enter the amount" }
         require(e.paid.values.sum() == e.paise) { "What people paid must add up to the amount" }
         require(e.owed.values.sum() == e.paise) { "The split must add up to the amount" }
+        require(e.currency == "INR" || Splits.convert(e.foreignAmount, e.rate) == e.paise) { "Enter the amount and the exchange rate" }
         val old = if (e.id == 0L) null else dao.entry(e.id)
         val what = when {
             old == null -> "added this"
             old.paise != e.paise -> "changed the amount from ₹${Splits.text(old.paise)} to ₹${Splits.text(e.paise)}"
             old.paid != e.paid -> "changed who paid"
             old.owed != e.owed -> "changed the split"
+            old.photo != e.photo -> if (e.photo.isBlank()) "removed the photo" else if (old.photo.isBlank()) "added a photo" else "changed the photo"
             else -> "edited this"
         }
         val n = e.copy(kind = SplitEntry.EXPENSE, title = e.title.trim().take(100), note = e.note.trim().take(500), log = event(old?.log ?: "[]", what),
             stamp = old?.stamp.orEmpty(), updatedAt = System.currentTimeMillis(), dirty = true)
         val id = if (old == null) dao.insert(n) else { dao.update(n); n.id }
+        if (old != null && old.photo != e.photo) dropPhoto(old.photo)
         changed(e.groupId); return id
     }
 
@@ -215,11 +256,13 @@ class SplitRepo(private val db: AppDatabase, private val myName: () -> String, p
         return dao.group(groupId)?.shared == true && !m.isSelf && m.userUid.isNotBlank() && m.status != "REMOVED"
     }
 
-    suspend fun recordPayment(groupId: Long, from: String, to: String, paise: Long, ref: String): SplitEntry {
+    /** Writes down a payment that was made somewhere else; it never moves money. */
+    suspend fun recordPayment(groupId: Long, from: String, to: String, paise: Long, ref: String, day: Long = LocalDate.now().toEpochDay()): SplitEntry {
         require(paise in 1..Splits.MAX_PAISE) { "Enter the amount" }
+        require(from != to) { "Choose two different people" }
         val status = if (needsConfirmation(groupId, to)) SplitEntry.SENT else SplitEntry.CONFIRMED
         val e = SplitEntry(groupId = groupId, kind = SplitEntry.PAYMENT, title = "Payment", paise = paise, payers = SplitEntry.json(mapOf(from to paise)), shares = SplitEntry.json(mapOf(to to paise)),
-            status = status, ref = ref.take(60), log = event("[]", if (status == SplitEntry.SENT) "marked this as sent" else "recorded this payment"), dirty = true)
+            status = status, ref = ref.take(60), epochDay = day, log = event("[]", if (status == SplitEntry.SENT) "marked this as sent" else "recorded this payment"), dirty = true)
         val id = dao.insert(e); changed(groupId)
         return e.copy(id = id)
     }
@@ -235,7 +278,12 @@ class SplitRepo(private val db: AppDatabase, private val myName: () -> String, p
         else { dao.insert(SplitEntry(groupId = groupId, kind = SplitEntry.REQUEST, title = "Request", paise = paise, payers = payers, shares = shares, status = SplitEntry.OPEN, log = event("[]", "asked for this payment"), dirty = true)); changed(groupId) }
     }
     suspend fun decline(id: Long) = change(id, "declined this request") { it.copy(status = SplitEntry.DECLINED) }
+
+    companion object { private val PHOTO = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.jpg$") }
 }
+
+/** One person and me, across groups. */
+data class PersonBalance(val name: String, val groups: List<Pair<SplitView, Long>>) { val paise: Long = groups.sumOf { it.second } }
 
 /** Everything one group screen needs, worked out from the stored entries. */
 data class SplitView(val group: SplitGroup, val members: List<SplitMember>, val entries: List<SplitEntry>) {
@@ -257,10 +305,34 @@ data class SplitView(val group: SplitGroup, val members: List<SplitMember>, val 
     fun name(uid: String): String = members.firstOrNull { it.uid == uid }?.let { if (it.isSelf) "You" else it.name } ?: "Someone"
     fun member(uid: String) = members.firstOrNull { it.uid == uid }
 
+    private val talk = entries.filter { it.kind == SplitEntry.COMMENT && !it.deleted }.sortedBy { it.id }.groupBy { it.ref }
+    /** What people wrote about one expense, oldest first. */
+    fun comments(e: SplitEntry): List<SplitEntry> = talk[e.uid].orEmpty()
+    fun mine(c: SplitEntry) = c.createdByUid.isBlank() || c.createdByUid == self?.userUid
+    /** The account that sent it decides the name; the name inside the comment is only a fallback. */
+    fun author(c: SplitEntry): String = if (mine(c)) "You" else members.firstOrNull { it.userUid == c.createdByUid }?.name ?: SplitEvent.parse(c.log).firstOrNull()?.by ?: "Someone"
+
+    /** Expenses and payments together, newest first. */
+    val feed = (expenses + payments).sortedWith(compareByDescending<SplitEntry> { it.epochDay }.thenByDescending { it.id })
+    val spent: Long = expenses.sumOf { it.paise }
+    fun shareOf(uid: String): Long = expenses.sumOf { it.owed[uid] ?: 0L }
+    fun paidBy(uid: String): Long = expenses.sumOf { it.paid[uid] ?: 0L }
+    /** Changes on this phone that the server does not have yet. */
+    val unsent = if (group.shared) entries.count { it.dirty } + members.count { it.dirty } + (if (group.dirty) 1 else 0) else 0
+
     companion object {
         fun all(groups: List<SplitGroup>, members: List<SplitMember>, entries: List<SplitEntry>): List<SplitView> {
             val m = members.groupBy { it.groupId }; val e = entries.groupBy { it.groupId }
             return groups.map { SplitView(it, m[it.id].orEmpty(), e[it.id].orEmpty()) }
         }
+
+        /** What I owe (negative) or get (positive) per person, over all groups. People are the same when their account or invitation matches, otherwise by name. */
+        fun people(views: List<SplitView>): List<PersonBalance> = views.flatMap { v ->
+            val me = v.self?.uid
+            v.debts.filter { it.from == me || it.to == me }.mapNotNull { d ->
+                val m = v.member(if (d.from == me) d.to else d.from) ?: return@mapNotNull null
+                Triple(m.userUid.ifBlank { m.contact.ifBlank { m.name.trim().lowercase() } }, m.name, v to (if (d.to == me) d.paise else -d.paise))
+            }
+        }.groupBy { it.first }.map { (_, l) -> PersonBalance(l.first().second, l.map { it.third }) }.sortedByDescending { kotlin.math.abs(it.paise) }
     }
 }

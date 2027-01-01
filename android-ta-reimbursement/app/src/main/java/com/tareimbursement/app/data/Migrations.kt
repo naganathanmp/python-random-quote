@@ -111,5 +111,13 @@ object Migrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+    /** v2.7 → v2.8: foreign bills and bill photos in personal splits. */
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `split_entries` ADD COLUMN `currency` TEXT NOT NULL DEFAULT 'INR'")
+            for (c in listOf("foreignAmount", "rate", "photo")) db.execSQL("ALTER TABLE `split_entries` ADD COLUMN `$c` TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 }

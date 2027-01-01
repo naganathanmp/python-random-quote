@@ -1,5 +1,13 @@
 package com.tareimbursement.app.ui
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.InputChip
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.LocalTaxi
@@ -98,7 +106,7 @@ fun rupees(paise: Long): String {
 @Composable internal fun owesColor(): Color = MaterialTheme.colorScheme.tertiary
 
 @Composable
-private fun rememberViews(): List<SplitView>? {
+internal fun rememberViews(): List<SplitView>? {
     val dao = LocalContext.current.container.splits.dao
     return remember { combine(dao.observeGroups(), dao.observeMembers(), dao.observeEntries()) { g, m, e -> SplitView.all(g, m, e) } }.collectAsState(initial = null).value
 }
@@ -160,7 +168,7 @@ fun SplitsCard() {
 private fun SplitsTour(onDone: () -> Unit) {
     val steps = listOf(
         "Personal splits is on" to "You now have a Splits tab for expenses you share with your team. It is separate from claims and never appears in the Excel or PDF for the client.",
-        "Make a group, add expenses" to "Say who paid and how to split it: equally, by amount, by percentage or by shares. The app works out who owes whom.",
+        "Make a group, add expenses" to "Say who paid and how to split it: equally, by amount, percentage or shares, or with something extra for one person. You can add a photo and comments. The app works out who owes whom.",
         "Pay in one tap" to "Tap Pay. Your UPI app opens with the person and amount filled in. Check the name it shows, then enter your UPI PIN there. TA Reimburse never sees your PIN.",
         "Ask, and confirm" to "Send a request to someone who owes you. When they pay, check your bank and tap Received. Only then does the balance change.",
     )
@@ -194,20 +202,39 @@ fun SplitsScreen(nav: NavHostController, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val c = ctx.container
     val views = rememberViews()
-    val problem by c.splitSync.problem.collectAsState()
     var creating by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { c.syncSplits() }
     if (views == null) return
     val total = views.sumOf { it.mine }
+    val people = remember(views) { SplitView.people(views) }
+    var person by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { PageTitle("Splits", "Personal expenses, never part of a claim.") }
-        problem?.let { p -> item { Text(p, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
+        if (views.isEmpty()) item { SplitStatus(null, nav) }
         if (views.isEmpty()) item {
             EmptyState(Icons.Outlined.Group, "No groups yet", "Make a group for a trip, a project or a flat, then add what you spend together.") { Button(onClick = { creating = true }) { Text("New group") } }
         } else {
             item {
-                HeroCard(if (total > 0) "Overall, you get back" else if (total < 0) "Overall, you owe" else "Overall", if (total == 0L) "All settled" else rupees(total))
+                HeroCard(if (total > 0) "Overall, you get back" else if (total < 0) "Overall, you owe" else "Overall", if (total == 0L) "All settled" else rupees(total)) {
+                    val get = people.filter { it.paise > 0 }.sumOf { it.paise }; val owe = people.filter { it.paise < 0 }.sumOf { it.paise }
+                    if (get != 0L && owe != 0L) Row(Modifier.padding(top = 14.dp)) { HeroStat("You get", rupees(get), Modifier.weight(1f)); HeroStat("You owe", rupees(owe), Modifier.weight(1f)) }
+                }
             }
+            if (people.isNotEmpty()) item {
+                SectionCard(title = "Between you and others", icon = Icons.Outlined.SwapHoriz) {
+                    people.forEach { p ->
+                        Row(Modifier.fillMaxWidth().clickable { if (p.groups.size == 1) nav.go(Routes.split(p.groups[0].first.group.id)) else person = p.name }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(p.name, style = MaterialTheme.typography.bodyLarge)
+                                Text(p.groups.joinToString { it.first.group.name }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            BalanceText(p.paise)
+                        }
+                    }
+                }
+            }
+            item { SplitStatus(null, nav) }
+            item { SectionHeader("Groups") }
             items(views, key = { it.group.id }) { v ->
                 val asks = v.requests.count { it.from == v.self?.uid } + v.sent.count { it.to == v.self?.uid }
                 SectionCard(onClick = { nav.go(Routes.split(v.group.id)) }) {
@@ -216,6 +243,9 @@ fun SplitsScreen(nav: NavHostController, modifier: Modifier = Modifier) {
                         Column(Modifier.weight(1f)) {
                             Text(v.group.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text("${v.people.size} people · ${v.expenses.size} expense${if (v.expenses.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val mine = v.debts.filter { it.from == v.self?.uid || it.to == v.self?.uid }
+                            mine.take(2).forEach { d -> Text(debtLine(v, d) + " " + rupees(d.paise), style = MaterialTheme.typography.bodySmall) }
+                            if (mine.size > 2) Text("and ${mine.size - 2} more", style = MaterialTheme.typography.bodySmall)
                             if (asks > 0) Text("$asks waiting for you", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                         BalanceText(v.mine)
@@ -225,7 +255,46 @@ fun SplitsScreen(nav: NavHostController, modifier: Modifier = Modifier) {
             item { FilledTonalButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("New group") } }
         }
     }
+    people.firstOrNull { it.name == person && it.groups.size > 1 }?.let { p ->
+        AlertDialog(onDismissRequest = { person = null }, title = { Text(p.name) }, text = {
+            Column { p.groups.forEach { (v, a) -> TextButton(onClick = { person = null; nav.go(Routes.split(v.group.id)) }) { Text("${v.group.name}: ${if (a > 0) "you get" else "you owe"} ${rupees(a)}") } } }
+        }, confirmButton = { TextButton(onClick = { person = null }) { Text("Close") } })
+    }
     if (creating) NewGroupDialog({ creating = false }) { id -> creating = false; nav.go(Routes.split(id)) }
+}
+
+internal fun debtLine(v: SplitView, d: Splits.Debt): String {
+    val me = v.self?.uid
+    return if (d.from == me) "You owe ${v.name(d.to)}" else "${v.name(d.from)} owes ${if (d.to == me) "you" else v.name(d.to)}"
+}
+
+/** Says plainly where the groups are kept and whether others can see them. [v] is one group, or null for the overview. */
+@Composable
+internal fun SplitStatus(v: SplitView?, nav: NavHostController, invite: Boolean = true) {
+    val c = LocalContext.current.container
+    val problem by c.splitSync.problem.collectAsState()
+    val setup by c.splitSync.setupNeeded.collectAsState()
+    val synced by c.splitSync.syncedAt.collectAsState()
+    val signedIn = c.supabase.signedIn
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            v != null && v.group.shared -> Text(
+                if (v.unsent > 0) "Shared group · ${v.unsent} change${if (v.unsent == 1) "" else "s"} waiting to be sent" else "Shared group · " + if (synced > 0) "up to date, ${Fmt.dateTime(synced)}" else "checking for changes",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            v == null && signedIn && !setup -> {}
+            else -> SectionCard(title = "Only on this phone", icon = Icons.Outlined.PhoneAndroid) {
+                Text(when {
+                    !signedIn -> "Nobody else can see ${if (v == null) "your groups" else "this group"} yet. To share, sign in to Team sharing and invite people."
+                    setup && v == null -> "Your team server isn't set up for Personal splits yet, so groups can't be shared. Expenses, balances and payments all work on this phone.\n\nThe person who runs your team server needs to run splits-setup.sql once. After that you can invite people, and everything you entered is shared with them."
+                    setup -> "You can invite people once your team server is set up for Personal splits. Until then, send them the summary with the share button above."
+                    else -> "Invite the others so everyone sees the same balances and can pay or confirm from their own phone."
+                }, style = MaterialTheme.typography.bodySmall)
+                if (!signedIn) TextButton(onClick = { nav.go(Routes.ACCOUNT) }) { Text("Sign in") }
+                else if (!setup && v != null && invite) TextButton(onClick = { nav.go(Routes.splitPeople(v.group.id)) }) { Text("Invite people") }
+            }
+        }
+        if (signedIn && (v == null || v.group.shared)) problem?.takeIf { it != com.tareimbursement.app.service.sync.SplitSync.SETUP }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    }
 }
 
 @Composable
@@ -244,7 +313,8 @@ private fun NewGroupDialog(onDismiss: () -> Unit, onCreated: (Long) -> Unit) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf("") }
-    var people by rememberSaveable { mutableStateOf("") }
+    var added by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var typing by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     // People already known from groups and claims, to save typing.
     val known by produceState(emptyList<Pair<String, String>>()) {
@@ -253,18 +323,24 @@ private fun NewGroupDialog(onDismiss: () -> Unit, onCreated: (Long) -> Unit) {
         val fromClaims = c.repo.trips.all().flatMap { c.repo.travellers.forTrip(it.id) }.filter { !it.isSelf }.map { it.name to it.contact }
         value = (fromGroups + fromClaims).filter { it.first.isNotBlank() && !it.first.equals(mine, true) }.sortedByDescending { it.second.isNotBlank() }.distinctBy { it.first.lowercase() }.take(8)
     }
-    val names = people.split(',', '\n').map { it.trim() }.filter { it.isNotBlank() }
+    // A pasted list with commas is understood too, and a name that was typed but not added still counts.
+    val names = (added + typing.split(',', '\n').map { it.trim().take(60) }).filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+    fun add() { added = ArrayList(names); typing = "" }
     AlertDialog(
         onDismissRequest = onDismiss, title = { Text("New group") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it.take(60) }, label = { Text("Group name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(people, { people = it.take(600) }, label = { Text("People, separated by commas") }, supportingText = { Text("You are added automatically.") }, modifier = Modifier.fillMaxWidth())
-                if (known.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    known.forEach { (n, _) ->
-                        val on = names.any { it.equals(n, true) }
-                        FilterChip(on, { people = (if (on) names.filter { !it.equals(n, true) } else names + n).joinToString(", ") }, { Text(n) })
-                    }
+                OutlinedTextField(typing, { typing = it.take(600) }, label = { Text("Add a person") }, singleLine = true, supportingText = { Text("You are in the group already.") }, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }),
+                    trailingIcon = { IconButton(enabled = typing.isNotBlank(), onClick = { add() }) { Icon(Icons.Outlined.Add, "Add person") } })
+                if (added.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    added.forEach { n -> InputChip(true, { added = ArrayList(added.filter { it != n }) }, { Text(n) }, trailingIcon = { Icon(Icons.Outlined.Close, "Remove $n") }) }
+                }
+                val more = known.filter { (n, _) -> added.none { it.equals(n, true) } }
+                if (more.isNotEmpty()) {
+                    Text("People you know from your groups and claims", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { more.forEach { (n, _) -> FilterChip(false, { added = ArrayList(added + n) }, { Text(n) }) } }
                 }
             }
         },
@@ -288,11 +364,10 @@ fun SplitGroupScreen(groupId: Long, nav: NavHostController) {
     val ui by c.prefs.ui.collectAsState()
     val views = rememberViews()
     val v = views?.firstOrNull { it.group.id == groupId }
-    val problem by c.splitSync.problem.collectAsState()
     val run = rememberDoer()
     val me = currentEntry()
     var details by rememberSaveable { mutableStateOf<Long?>(null) }
-    var deleting by rememberSaveable { mutableStateOf(false) }
+    var recording by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(groupId) { c.syncSplits() }
     LaunchedEffect(views != null && v == null) { if (views != null && v == null) nav.popIfTop(me) }
     val pay = rememberSplitPayer(v)
@@ -300,23 +375,15 @@ fun SplitGroupScreen(groupId: Long, nav: NavHostController) {
         TopAppBar(title = { Text(v?.group?.name.orEmpty(), maxLines = 1) }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }, actions = {
             if (v != null) {
                 IconButton(onClick = { shareSplitText(ctx, summary(v)) }) { Icon(Icons.Outlined.Share, "Share summary") }
-                IconButton(onClick = { nav.go(Routes.splitPeople(groupId)) }) { Icon(Icons.Outlined.Group, "People") }
+                IconButton(onClick = { nav.go(Routes.splitPeople(groupId)) }) { Icon(Icons.Outlined.Settings, "Group settings") }
             }
         })
     }) { pad ->
         if (v == null) return@Scaffold
         val self = v.self?.uid.orEmpty()
-        val owner = !v.group.shared || v.group.ownerUid == c.supabase.session?.userId
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (v.group.shared) problem?.let { p -> item { Text(p, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
             if (v.self?.status == "REMOVED") item { Text("You are no longer in this group. This is your last copy, and changes stay on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            else if (!v.group.shared) item {
-                SectionCard {
-                    Text("Only on this phone", style = MaterialTheme.typography.titleSmall)
-                    Text("Invite the others so everyone sees the same balances and can pay or confirm from their own phone.", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { nav.go(Routes.splitPeople(groupId)) }) { Text("Invite people") }
-                }
-            }
+            else if (v.group.shared) item { SplitStatus(v, nav) }
             // What is waiting for me comes first.
             items(v.requests.filter { it.from == self }, key = { "r${it.id}" }) { r ->
                 SectionCard {
@@ -337,82 +404,59 @@ fun SplitGroupScreen(groupId: Long, nav: NavHostController) {
                     }
                 }
             }
+            if (v.expenses.isNotEmpty()) item {
+                HeroCard(if (v.mine > 0) "You get back" else if (v.mine < 0) "You owe" else "Your balance", if (v.mine == 0L) "All settled" else rupees(v.mine), above = if (v.group.shared) null else "Only on this phone") {
+                    Row(Modifier.padding(top = 14.dp)) { HeroStat("Spent together", rupees(v.spent), Modifier.weight(1f)); HeroStat("Your share", rupees(v.shareOf(self)), Modifier.weight(1f)) }
+                }
+            }
             item {
                 SectionCard(title = "Who owes whom", icon = Icons.Outlined.SwapHoriz) {
-                    if (v.debts.isEmpty()) Text(if (v.expenses.isEmpty()) "Add your first expense." else "All settled.")
+                    if (v.debts.isEmpty()) Text(if (v.expenses.isEmpty()) "Add your first expense." else "Nobody owes anything.")
                     v.debts.sortedByDescending { (if (it.from == self) 2 else 0) + (if (it.to == self) 1 else 0) }.forEachIndexed { i, d ->
                         if (i > 0) HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         val left = v.left(d.from, d.to)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (d.from == self) "You owe ${v.name(d.to)}" else "${v.name(d.from)} owes ${if (d.to == self) "you" else v.name(d.to)}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            Text(debtLine(v, d), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                             Text(rupees(d.paise), style = MaterialTheme.typography.titleLarge, color = if (d.from == self) owesColor() else if (d.to == self) getsColor() else MaterialTheme.colorScheme.onSurface)
                         }
                         if (left < d.paise) Text("${rupees(d.paise - left)} sent, waiting for ${if (d.to == self) "you" else v.name(d.to)} to confirm", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (d.from == self && left > 0) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { pay.start(d.to, left) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(pay.label(d.to, left), maxLines = 1) }
+                            Button(onClick = { pay.start(d.to, left) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(pay.label(d.to, left), textAlign = TextAlign.Center) }
                             TextButton(onClick = { pay.options(d.to, left) }) { Text("Other ways") }
                         }
                         if (d.to == self && left > 0) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { pay.ask(d.from, left) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Send request", maxLines = 1) }
+                            FilledTonalButton(onClick = { pay.ask(d.from, left) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Send request", textAlign = TextAlign.Center) }
                             TextButton(onClick = { pay.received(d.from, left) }) { Text("Mark received") }
                         }
                     }
-                    if (owner && v.people.size > 2) Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Fewer payments"); Text("Combine debts so fewer people have to pay", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(v.group.combine, { on -> run { c.splits.saveGroup(v.group.copy(combine = on)) } }, modifier = Modifier.semantics { contentDescription = "Fewer payments" })
+                    if (v.group.combine && v.people.size > 2 && v.debts.isNotEmpty()) Text("Debts are combined so fewer people have to pay. You can change this in Group settings.", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { nav.go(Routes.splitExpense(groupId, 0)) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text("Add expense") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = { recording = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Record payment", textAlign = TextAlign.Center) }
+                        FilledTonalButton(enabled = v.expenses.isNotEmpty(), onClick = { nav.go(Routes.splitTrends(groupId)) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Trends", maxLines = 1) }
                     }
                 }
             }
-            item { FilledTonalButton(onClick = { nav.go(Routes.splitExpense(groupId, 0)) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text("Add expense") } }
-            if (v.expenses.isNotEmpty()) item { SectionHeader("Expenses") }
-            items(v.expenses, key = { "e${it.id}" }) { e ->
-                val mine = (e.paid[self] ?: 0) - (e.owed[self] ?: 0)
-                SectionCard(onClick = { nav.go(Routes.splitExpense(groupId, e.id)) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBadge(splitIcon(e.category)); Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                            Text("${Fmt.shortDate(e.date)} · ${if (e.paid.size == 1) v.name(e.paid.keys.first()) else "${e.paid.size} people"} paid ${rupees(e.paise)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (mine == 0L) Text("not yours", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else Column(horizontalAlignment = Alignment.End) {
-                            Text(if (mine > 0) "you lent" else "you owe", style = MaterialTheme.typography.bodySmall, color = if (mine > 0) getsColor() else owesColor())
-                            Text(rupees(mine), fontWeight = FontWeight.Bold, color = if (mine > 0) getsColor() else owesColor())
-                        }
-                    }
-                }
-            }
-            if (v.payments.isNotEmpty()) item { SectionHeader("Payments") }
-            items(v.payments, key = { "p${it.id}" }) { p ->
-                SectionCard(onClick = { details = p.id }) {
-                    Row {
-                        Column(Modifier.weight(1f)) {
-                            Text("${v.name(p.from)} → ${v.name(p.to)}", style = MaterialTheme.typography.bodyLarge)
-                            Text("${Fmt.shortDate(p.date)} · ${statusLabel(p)}", style = MaterialTheme.typography.bodySmall, color = if (p.status == SplitEntry.REJECTED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text(rupees(p.paise), fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            if (v.expenses.isNotEmpty()) item {
-                SectionCard(title = "Spent together: ${rupees(v.expenses.sumOf { it.paise })}") {
-                    v.expenses.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.paise } }.entries.sortedByDescending { it.value }.forEach { (k, p) -> KeyValue(k, rupees(p)) }
-                }
+            if (!v.group.shared && v.self?.status != "REMOVED") item { SplitStatus(v, nav) }
+            v.feed.groupBy { java.time.YearMonth.from(it.date) }.forEach { (month, list) ->
+                item(key = "m$month") { SectionHeader(month.format(MONTH)) }
+                items(list, key = { "e${it.id}" }) { e -> if (e.kind == SplitEntry.PAYMENT) PaymentRow(v, e) { details = e.id } else ExpenseRow(v, e) { nav.go(Routes.splitEntry(groupId, e.id)) } }
             }
             val events = v.entries.flatMap { e -> SplitEvent.parse(e.log).map { it to e } }.sortedByDescending { it.first.at }.take(15)
             if (events.isNotEmpty()) item {
                 SectionCard(title = "History") {
                     events.forEach { (ev, e) ->
-                        val what = when (e.kind) { SplitEntry.EXPENSE -> e.title; SplitEntry.PAYMENT -> "payment ${v.name(e.from)} → ${v.name(e.to)}"; else -> "request to ${v.name(e.from)}" }
+                        val what = when (e.kind) { SplitEntry.EXPENSE -> e.title; SplitEntry.PAYMENT -> "payment ${v.name(e.from)} → ${v.name(e.to)}"; SplitEntry.COMMENT -> "comment on ${v.entries.firstOrNull { it.uid == e.ref }?.title ?: "an expense"}"; else -> "request to ${v.name(e.from)}" }
                         Text("${ev.by} ${ev.what}: $what", style = MaterialTheme.typography.bodyMedium)
                         Text(Fmt.dateTime(ev.at), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (e.deleted && e.kind == SplitEntry.EXPENSE && ev == SplitEvent.parse(e.log).last()) TextButton(onClick = { run { c.splits.restore(e.id) } }) { Text("Bring back") }
                     }
                 }
             }
-            if (owner) item { TextButton(onClick = { deleting = true }) { Text("Delete group", color = MaterialTheme.colorScheme.error) } }
         }
         v.payments.firstOrNull { it.id == details }?.let { p ->
             // The receiver can take back a confirmation; the payer can remove a payment that was not confirmed.
@@ -429,19 +473,100 @@ fun SplitGroupScreen(groupId: Long, nav: NavHostController) {
                 dismissButton = { if (may) TextButton(onClick = { details = null; run { c.splits.delete(p.id) } }) { Text("Remove payment", color = MaterialTheme.colorScheme.error) } },
             )
         }
-        if (deleting) AlertDialog(
-            onDismissRequest = { deleting = false }, title = { Text("Delete ${v.group.name}?") },
-            text = { Text(if (v.debts.isEmpty()) "It disappears for everyone in the group." else "Some balances are not settled yet. The group disappears for everyone in it, and this can't be undone.") },
-            confirmButton = { TextButton(onClick = { deleting = false; run { c.splits.saveGroup(v.group.copy(deleted = true)) } }) { Text("Delete group", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
-        )
+        if (recording) RecordPaymentDialog(v) { recording = false }
         pay.Dialogs()
     }
 }
 
-private fun splitIcon(category: String) = when (category) {
+internal fun splitIcon(category: String) = when (category) {
     "Food" -> Icons.Outlined.Restaurant; "Travel" -> Icons.Outlined.LocalTaxi; "Stay" -> Icons.Outlined.Hotel
     "Shopping" -> Icons.Outlined.ShoppingBag; "Fun" -> Icons.Outlined.Celebration; else -> Icons.AutoMirrored.Outlined.ReceiptLong
+}
+
+private val MONTH = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH)
+
+@Composable
+private fun ExpenseRow(v: SplitView, e: SplitEntry, onClick: () -> Unit) {
+    val self = v.self?.uid.orEmpty()
+    val mine = (e.paid[self] ?: 0) - (e.owed[self] ?: 0)
+    SectionCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(splitIcon(e.category)); Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text("${Fmt.shortDate(e.date)} · ${if (e.paid.size == 1) v.name(e.paid.keys.first()) else "${e.paid.size} people"} paid ${rupees(e.paise)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val n = v.comments(e).size
+                val extras = listOfNotNull(if (n > 0) "$n comment${if (n == 1) "" else "s"}" else null, if (e.photo.isNotBlank()) "photo" else null)
+                if (extras.isNotEmpty()) Text(extras.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.width(10.dp))
+            if (self !in e.paid && self !in e.owed) Text("not yours", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (mine == 0L) Text("even", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Column(horizontalAlignment = Alignment.End) {
+                Text(if (mine > 0) "you lent" else "you owe", style = MaterialTheme.typography.bodySmall, color = if (mine > 0) getsColor() else owesColor())
+                Text(rupees(mine), fontWeight = FontWeight.Bold, color = if (mine > 0) getsColor() else owesColor())
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaymentRow(v: SplitView, p: SplitEntry, onClick: () -> Unit) = SectionCard(onClick = onClick) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(Icons.Outlined.Payments); Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("${v.name(p.from)} paid ${if (p.to == v.self?.uid) "you" else v.name(p.to)}", style = MaterialTheme.typography.bodyLarge)
+            Text("${Fmt.shortDate(p.date)} · ${statusLabel(p)}", style = MaterialTheme.typography.bodySmall, color = if (p.status == SplitEntry.REJECTED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(rupees(p.paise), fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Writes down a payment between any two people. It never moves money. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecordPaymentDialog(v: SplitView, onDone: () -> Unit) {
+    val locked by com.tareimbursement.app.service.AppLock.locked.collectAsState()
+    if (locked) return
+    val c = LocalContext.current.container
+    val run = rememberDoer()
+    val self = v.self?.uid.orEmpty()
+    val first = remember { v.debts.firstOrNull { it.from == self } ?: v.debts.firstOrNull { it.to == self } ?: v.debts.firstOrNull() }
+    var from by rememberSaveable { mutableStateOf(first?.from ?: self) }
+    var to by rememberSaveable { mutableStateOf(first?.to ?: v.people.firstOrNull { it.uid != self }?.uid.orEmpty()) }
+    var typed by rememberSaveable { mutableStateOf<String?>(null) }
+    var day by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    var how by rememberSaveable { mutableStateOf("Cash") }
+    var ref by rememberSaveable { mutableStateOf("") }
+    val due = v.left(from, to)
+    val text = typed ?: if (due > 0) Splits.text(due) else ""
+    val amount = Splits.parsePaise(text) ?: 0L
+    val asks = v.group.shared && v.member(to)?.let { !it.isSelf && it.userUid.isNotBlank() } == true
+    AlertDialog(
+        onDismissRequest = onDone, title = { Text("Record a payment") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("For money that has already been paid. This only writes it down; it doesn't send any money.", style = MaterialTheme.typography.bodySmall)
+                Text("Who paid?", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { v.people.forEach { p -> FilterChip(from == p.uid, { if (to == p.uid) to = from; from = p.uid }, { Text(v.name(p.uid)) }, modifier = Modifier.semantics { contentDescription = "Paid by ${v.name(p.uid)}" }) } }
+                Text("Who got the money?", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { v.people.forEach { p -> FilterChip(to == p.uid, { if (from == p.uid) from = to; to = p.uid }, { Text(v.name(p.uid)) }, modifier = Modifier.semantics { contentDescription = "Received by ${v.name(p.uid)}" }) } }
+                MoneyField("Amount", text, { typed = it }, isError = text.isNotBlank() && amount == 0L, supporting = if (amount > due) (if (due > 0) "More than the ${rupees(due)} due. The rest will be owed back." else "Nothing is due between them, so this will be owed back.") else null)
+                DateField("Date", LocalDate.ofEpochDay(day), { day = it.toEpochDay() })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Cash", "UPI", "Bank transfer", "Other").forEach { h -> FilterChip(how == h, { how = h }, { Text(h) }) } }
+                if (how != "Cash") OutlinedTextField(ref, { ref = it.take(40) }, label = { Text("Reference (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (asks) Text("${v.name(to)} will be asked to confirm it before the balance changes.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(enabled = amount > 0 && from != to && to.isNotBlank(), onClick = {
+                val r = listOf(if (how == "Other") "" else how, if (how == "Cash") "" else ref.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                onDone(); run { c.splits.recordPayment(v.group.id, from, to, amount, r, day) }
+            }) { Text("Record") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+    )
 }
 
 private fun statusLabel(p: SplitEntry) = when (p.status) { SplitEntry.SENT -> "waiting for confirmation"; SplitEntry.REJECTED -> "not received"; else -> "received" }
@@ -457,7 +582,7 @@ internal fun shareSplitText(ctx: android.content.Context, text: String) = safeLa
     ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Share"))
 }
 
-// ===================================================================== people
+// ===================================================================== group settings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -468,24 +593,36 @@ fun SplitPeopleScreen(groupId: Long, nav: NavHostController) {
     val run = rememberDoer()
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     var adding by rememberSaveable { mutableStateOf("") }
-    val signedIn = c.supabase.signedIn
-    Scaffold(topBar = { TopAppBar(title = { Text("People") }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    val setup by c.splitSync.setupNeeded.collectAsState()
+    // Inviting needs an account and a team server that knows Personal splits.
+    val signedIn = c.supabase.signedIn && !setup
+    Scaffold(topBar = { TopAppBar(title = { Text("Group settings") }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
         if (v == null) return@Scaffold
         val owner = !v.group.shared || v.group.ownerUid == c.supabase.session?.userId
         LazyColumn(Modifier.fillMaxSize().padding(pad).imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!signedIn) item {
-                SectionCard(title = "Let everyone see the same balances") {
-                    Text("Sign in to Team sharing to invite people. Until then this group is only on your phone.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { nav.go(Routes.ACCOUNT) }) { Text("Sign in") }
+            if (v.self?.status != "REMOVED") item { SplitStatus(v, nav, invite = false) }
+            item {
+                var name by rememberSaveable { mutableStateOf(v.group.name) }
+                SectionCard(title = "Group", icon = Icons.Outlined.Settings) {
+                    OutlinedTextField(name, { name = it.take(60) }, label = { Text("Group name") }, enabled = owner, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (owner && name.isNotBlank() && name.trim() != v.group.name) Button(onClick = { run { c.splits.saveGroup(v.group.copy(name = name)) } }) { Text("Save name") }
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Fewer payments"); Text("Combine debts so fewer people have to pay. Nobody's total changes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(v.group.combine, { on -> run { c.splits.saveGroup(v.group.copy(combine = on)) } }, enabled = owner, modifier = Modifier.semantics { contentDescription = "Fewer payments" })
+                    }
                 }
             }
+            item { SectionHeader("People") }
             items(v.people, key = { it.id }) { m ->
                 SectionCard {
                     Text(if (m.isSelf) "${m.name} (you)" else m.name, style = MaterialTheme.typography.titleSmall)
                     Text(listOf(when { m.isSelf -> ""; m.status == "JOINED" -> "Joined"; m.status == "INVITED" -> "Invited: ${m.contact}"; else -> "Not invited" }, m.upiId.ifBlank { "No UPI ID" }).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (m.isSelf) { if (m.upiId.isBlank()) Text("Add your UPI ID in Settings so others can pay you.", style = MaterialTheme.typography.bodySmall) }
-                    else if (owner && m.userUid.isBlank()) TextButton(onClick = { editing = m.id }) { Text(if (m.status == "INVITED") "Edit or invite again" else if (signedIn) "Invite or add UPI ID" else "Add UPI ID") }
+                    else if (owner && m.userUid.isBlank()) TextButton(onClick = { editing = m.id }) { Text(if (m.status == "INVITED") "Edit or invite again" else (if (signedIn) "Invite or " else "").let { it + (if (m.upiId.isBlank()) "add UPI ID" else "change UPI ID") }.replaceFirstChar(Char::uppercase)) }
                     if (owner && !m.isSelf) TextButton(onClick = { run { c.splits.removeMember(m) } }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
             }
@@ -494,8 +631,15 @@ fun SplitPeopleScreen(groupId: Long, nav: NavHostController) {
                     OutlinedTextField(adding, { adding = it.take(60) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(enabled = adding.isNotBlank(), onClick = { val n = adding; run { c.splits.addMember(groupId, n); adding = "" } }) { Text("Add") }
                 }
-            } else item { Text("The person who made this group can add or remove people.", style = MaterialTheme.typography.bodySmall) }
+            } else item { Text("The person who made this group can change its name and add or remove people.", style = MaterialTheme.typography.bodySmall) }
+            if (owner) item { TextButton(onClick = { deleting = true }) { Text("Delete group", color = MaterialTheme.colorScheme.error) } }
         }
+        if (deleting) AlertDialog(
+            onDismissRequest = { deleting = false }, title = { Text("Delete ${v.group.name}?") },
+            text = { Text(if (v.debts.isEmpty()) "It disappears for everyone in the group." else "Some balances are not settled yet. The group disappears for everyone in it, and this can't be undone.") },
+            confirmButton = { TextButton(onClick = { deleting = false; run { c.splits.saveGroup(v.group.copy(deleted = true)); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { nav.popBackStack(Routes.split(groupId), true).let { if (!it) nav.back() } } } }) { Text("Delete group", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        )
         v.people.firstOrNull { it.id == editing }?.let { m ->
             var contact by rememberSaveable(m.id) { mutableStateOf(m.contact) }
             var upi by rememberSaveable(m.id) { mutableStateOf(m.upiId) }
@@ -522,107 +666,3 @@ fun SplitPeopleScreen(groupId: Long, nav: NavHostController) {
         }
     }
 }
-
-// ===================================================================== add / edit an expense
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun SplitExpenseScreen(groupId: Long, entryId: Long, nav: NavHostController) {
-    val c = LocalContext.current.container
-    val v = rememberViews()?.firstOrNull { it.group.id == groupId }
-    Scaffold(topBar = { TopAppBar(title = { Text(if (entryId == 0L) "Add expense" else "Edit expense") }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }) }) { pad ->
-        val old = v?.entries?.firstOrNull { it.id == entryId }
-        if (v == null || (entryId != 0L && old == null)) return@Scaffold
-        val scope = rememberCoroutineScope()
-        // Someone no longer in the group still shows on expenses they were part of.
-        val people = v.members.filter { m -> m.status != "REMOVED" || old != null && (m.uid in old.paid || m.uid in old.owed) }
-        var title by rememberSaveable { mutableStateOf(old?.title.orEmpty()) }
-        var amount by rememberSaveable { mutableStateOf(old?.let { Splits.text(it.paise) }.orEmpty()) }
-        var day by rememberSaveable { mutableLongStateOf(old?.epochDay ?: LocalDate.now().toEpochDay()) }
-        var category by rememberSaveable { mutableStateOf(old?.category ?: "Food") }
-        var note by rememberSaveable { mutableStateOf(old?.note.orEmpty()) }
-        var mode by rememberSaveable { mutableStateOf(Splits.Mode.of(old?.mode ?: "EQUAL")) }
-        var payer by rememberSaveable { mutableStateOf(old?.paid?.keys?.singleOrNull() ?: if (old != null) SEVERAL else v.self?.uid.orEmpty()) }
-        // What was typed, per "mode|person" and "paid|person".
-        var typed by rememberSaveable {
-            val m = HashMap<String, String>()
-            people.forEach { p -> m["EQUAL|${p.uid}"] = if (old == null || Splits.Mode.of(old.mode) != Splits.Mode.EQUAL || p.uid in old.owed) "1" else ""; m["SHARES|${p.uid}"] = "1" }
-            if (old != null) { SplitEntry.mapOf(old.weights).forEach { (k, w) -> if (old.mode != "EQUAL") m["${old.mode}|$k"] = Splits.text(w) }; old.paid.forEach { (k, p) -> m["paid|$k"] = Splits.text(p) } }
-            mutableStateOf(m)
-        }
-        fun put(k: String, s: String) { typed = HashMap(typed).apply { put(k, s) } }
-        var error by remember { mutableStateOf<String?>(null) }
-        var busy by remember { mutableStateOf(false) }
-        var deleting by rememberSaveable { mutableStateOf(false) }
-
-        val total = Splits.parsePaise(amount) ?: 0L
-        val bad = people.any { Splits.scaled(typed["$mode|${it.uid}"].orEmpty().ifBlank { "0" }) == null }
-        val weights = people.associate { it.uid to (Splits.scaled(typed["$mode|${it.uid}"].orEmpty().ifBlank { "0" }) ?: 0L) }.filterValues { it > 0 }
-        val split = if (bad) Splits.Result(emptyMap(), "Use numbers with at most two decimals") else Splits.split(total, mode, weights)
-        val paid = if (payer == SEVERAL) people.associate { it.uid to (Splits.parsePaise(typed["paid|${it.uid}"].orEmpty().ifBlank { "0" }) ?: 0L) }.filterValues { it > 0 } else mapOf(payer to total)
-
-        LazyColumn(Modifier.fillMaxSize().padding(pad).imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                FormSection("Expense", Icons.AutoMirrored.Outlined.ReceiptLong) {
-                    OutlinedTextField(title, { title = it.take(100) }, label = { Text("What was it for?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    MoneyField("Amount", amount, { amount = it }, isError = amount.isNotBlank() && Splits.parsePaise(amount) == null)
-                    DateField("Date", LocalDate.ofEpochDay(day), { day = it.toEpochDay() })
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Splits.CATEGORIES.forEach { k -> FilterChip(category == k, { category = k }, { Text(k) }) } }
-                }
-            }
-            item {
-                SectionCard(title = "Paid by", icon = Icons.Outlined.Payments) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        people.forEach { p -> FilterChip(payer == p.uid, { payer = p.uid }, { Text(v.name(p.uid)) }) }
-                        FilterChip(payer == SEVERAL, { payer = SEVERAL }, { Text("Several people") })
-                    }
-                    if (payer == SEVERAL) {
-                        people.forEach { p -> MoneyField("${v.name(p.uid)} paid", typed["paid|${p.uid}"].orEmpty(), { put("paid|${p.uid}", it) }) }
-                        val gap = total - paid.values.sum()
-                        if (gap != 0L) Text(if (gap > 0) "${rupees(gap)} left to assign" else "${rupees(gap)} too much", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            item {
-                SectionCard(title = "Split", icon = Icons.Outlined.PieChartOutline) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Splits.Mode.entries.forEach { m -> FilterChip(mode == m, { mode = m }, { Text(m.label) }) } }
-                    people.forEach { p ->
-                        val key = "$mode|${p.uid}"
-                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(v.name(p.uid), Modifier.weight(1f))
-                            split.shares[p.uid]?.let { Text(rupees(it), Modifier.padding(end = 10.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
-                            if (mode == Splits.Mode.EQUAL) Checkbox(typed[key] == "1", { put(key, if (it) "1" else "") }, modifier = Modifier.semantics { contentDescription = "Include ${v.name(p.uid)}" })
-                            else OutlinedTextField(typed[key].orEmpty(), { s -> if (s.length <= 12 && s.all { it.isDigit() || it == '.' || it == ',' }) put(key, s) }, singleLine = true, modifier = Modifier.width(110.dp).semantics { contentDescription = "${mode.label}: ${v.name(p.uid)}" },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), prefix = if (mode == Splits.Mode.AMOUNT) ({ Text("₹") }) else null, suffix = if (mode == Splits.Mode.PERCENT) ({ Text("%") }) else null)
-                        }
-                    }
-                    if (total > 0) split.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                }
-            }
-            item { OutlinedTextField(note, { note = it.take(500) }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth()) }
-            error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-            item {
-                Button(enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), onClick = {
-                    error = if (title.isBlank()) "Say what it was for" else if (total <= 0) "Enter the amount" else split.error ?: if (paid.values.sum() != total) "What people paid must add up to ${rupees(total)}" else null
-                    if (error == null) {
-                        busy = true
-                        val e = (old ?: SplitEntry(groupId = groupId, paise = 0, payers = "{}", shares = "{}")).copy(title = title, paise = total, epochDay = day, category = category, note = note, mode = mode.name,
-                            payers = SplitEntry.json(paid), shares = SplitEntry.json(split.shares), weights = SplitEntry.json(weights))
-                        scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { try { c.splits.saveExpense(e); nav.back() } catch (x: IllegalArgumentException) { error = x.message; busy = false } }
-                    }
-                }) { Text("Save") }
-            }
-            if (old != null) {
-                item { TextButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error); Text("Delete expense", color = MaterialTheme.colorScheme.error) } }
-                item { SectionCard(title = "History") { SplitEvent.parse(old.log).reversed().forEach { Text("${it.by} ${it.what} · ${Fmt.dateTime(it.at)}", style = MaterialTheme.typography.bodySmall) } } }
-            }
-        }
-        if (deleting) AlertDialog(
-            onDismissRequest = { deleting = false }, title = { Text("Delete this expense?") }, text = { Text("Everyone's balance changes. You can bring it back from the group's History.") },
-            confirmButton = { TextButton(onClick = { deleting = false; scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) { c.splits.delete(entryId); nav.back() } }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
-        )
-    }
-}
-
-private const val SEVERAL = "several"

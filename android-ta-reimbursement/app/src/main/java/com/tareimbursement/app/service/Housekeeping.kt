@@ -52,6 +52,7 @@ class HousekeepingWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
         val c = applicationContext.container
         val ui = c.prefs.ui.value
         try { if (ui.reminders) remind(applicationContext, c.repo) } catch (e: Exception) { AppLog.w("reminders", "reminder check failed", e) }
+        try { applicationContext.container.splits.cleanPhotos() } catch (e: Exception) { AppLog.w("splits", "photo clean-up failed", e) }
         if (ui.splits && ui.splitsReminders && System.currentTimeMillis() - ui.lastSplitReminder >= 3L * 24 * 3600 * 1000) {
             try { remindSplits(applicationContext) } catch (e: Exception) { AppLog.w("splits", "reminder failed", e) }
         }

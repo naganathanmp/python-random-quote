@@ -8,8 +8,12 @@ import java.math.RoundingMode
  * All money is whole paise, so nothing is lost or invented by rounding.
  */
 object Splits {
-    enum class Mode(val label: String) {
-        EQUAL("Equally"), AMOUNT("Amounts"), PERCENT("Percent"), SHARES("Shares");
+    enum class Mode(val label: String, val hint: String) {
+        EQUAL("Equally", "Tick everyone who shares this. Each pays the same."),
+        AMOUNT("Amounts", "Type exactly what each person owes."),
+        PERCENT("Percent", "Type each person's percentage. It must come to 100%."),
+        SHARES("Shares", "For example, 2 shares for a couple and 1 for one person."),
+        ADJUST("Adjust", "Type only what someone owes on top. The rest is split equally.");
         companion object { fun of(s: String) = entries.firstOrNull { it.name == s } ?: EQUAL }
     }
 
@@ -34,6 +38,13 @@ object Splits {
 
     fun text(paise: Long): String = if (paise % 100 == 0L) (paise / 100).toString() else BigDecimal.valueOf(paise, 2).toPlainString()
 
+    /** A foreign amount in paise at [rate] rupees each; null when either is missing or out of range. */
+    fun convert(amount: String, rate: String): Long? {
+        fun n(s: String, scale: Int) = s.replace(",", "").trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 && it.scale() <= scale && it.precision() - it.scale() <= 9 }
+        val a = n(amount, 3) ?: return null; val r = n(rate, 6) ?: return null
+        return a.multiply(r).movePointRight(2).setScale(0, RoundingMode.HALF_UP).takeIf { it <= BigDecimal.valueOf(MAX_PAISE) }?.toLong()?.takeIf { it > 0 }
+    }
+
     /** Divides [total] by weight; the odd paise go to the largest remainders, so the parts always add up. */
     fun allocate(total: Long, weights: Map<String, Long>): Map<String, Long> {
         val w = weights.filterValues { it > 0 }
@@ -45,9 +56,10 @@ object Splits {
         return base.mapValues { (k, v) -> if (k in extra) v + 1 else v }
     }
 
-    /** [input] is per person: paise, hundredths of a percent, or hundredths of a share, depending on [mode]. */
+    /** [input] is per person: paise, hundredths of a percent, or hundredths of a share, depending on [mode].
+     *  For [Mode.ADJUST] it holds everyone who takes part, with what they owe on top (0 for nothing extra). */
     fun split(total: Long, mode: Mode, input: Map<String, Long>): Result {
-        val used = input.filterValues { it > 0 }
+        val used = if (mode == Mode.ADJUST) input.filterValues { it >= 0 } else input.filterValues { it > 0 }
         if (total <= 0) return Result(emptyMap(), "Enter the amount")
         if (used.isEmpty()) return Result(emptyMap(), "Choose at least one person")
         val sum = used.values.sum()
@@ -55,6 +67,8 @@ object Splits {
             Mode.EQUAL -> Result(allocate(total, used.mapValues { 1L }))
             Mode.SHARES -> if (used.values.any { it > 1000_00L }) Result(emptyMap(), "Use at most 1,000 shares each") else Result(allocate(total, used))
             Mode.AMOUNT -> if (sum == total) Result(used) else Result(emptyMap(), if (sum < total) "₹${text(total - sum)} left to assign" else "₹${text(sum - total)} too much")
+            Mode.ADJUST -> if (sum > total) Result(emptyMap(), "₹${text(sum - total)} too much")
+                else allocate(total - sum, used.mapValues { 1L }).let { even -> Result(used.mapValues { (k, extra) -> extra + (even[k] ?: 0L) }.filterValues { it > 0 }) }
             Mode.PERCENT -> if (sum == 100_00L) Result(allocate(total, used)) else Result(emptyMap(), if (sum < 100_00L) "${text(100_00 - sum)}% left to assign" else "${text(sum - 100_00)}% too much")
         }
     }

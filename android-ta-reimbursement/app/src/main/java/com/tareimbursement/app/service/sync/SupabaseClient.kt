@@ -168,16 +168,16 @@ class SupabaseClient(private val config: () -> ServerConfig, private val store: 
 
     // ------------------------------------------------------------ files
 
-    fun upload(path: String, file: File, mime: String) {
-        val c = open("POST", "/storage/v1/object/bills/${encPath(path)}", auth = true, headers = mapOf("x-upsert" to "true", "Content-Type" to mime.ifBlank { "application/octet-stream" }))
+    fun upload(path: String, file: File, mime: String, bucket: String = "bills", replace: Boolean = true) {
+        val c = open("POST", "/storage/v1/object/$bucket/${encPath(path)}", auth = true, headers = mapOf("x-upsert" to replace.toString(), "Content-Type" to mime.ifBlank { "application/octet-stream" }))
         c.doOutput = true
         c.setFixedLengthStreamingMode(file.length())
         file.inputStream().use { it.copyTo(c.outputStream) }
         finish(c)
     }
 
-    fun download(path: String, dest: File) {
-        val c = open("GET", "/storage/v1/object/authenticated/bills/${encPath(path)}", auth = true)
+    fun download(path: String, dest: File, bucket: String = "bills") {
+        val c = open("GET", "/storage/v1/object/authenticated/$bucket/${encPath(path)}", auth = true)
         val code = c.responseCode
         if (code !in 200..299) throw ApiException(code, "Download failed ($code)")
         val tmp = File(dest.parentFile, dest.name + ".part")

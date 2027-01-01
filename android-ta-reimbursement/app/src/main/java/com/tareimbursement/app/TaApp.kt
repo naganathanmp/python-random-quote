@@ -92,7 +92,7 @@ class AppContainer(
         repo.onLocalChange = { scheduleSync(it) }
     }
     // ------------------------------------------------------------ v2.6 personal splits
-    val splits = com.tareimbursement.app.data.SplitRepo(db, { prefs.profile.value.name }, { prefs.ui.value.upiId })
+    val splits = com.tareimbursement.app.data.SplitRepo(db, { prefs.profile.value.name }, { prefs.ui.value.upiId }, java.io.File(context.filesDir, "splits"))
     val splitSync by lazy {
         com.tareimbursement.app.service.sync.SplitSync(splits, supabase, PrefsCursorStore(context), { prefs.ui.value.splits }, { prefs.profile.value.name }, { prefs.ui.value.upiId })
     }

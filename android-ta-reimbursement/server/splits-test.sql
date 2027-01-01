@@ -55,6 +55,29 @@ select pg_temp.as_user('b');
 insert into split_entries(id,group_id,kind,status,data,deleted) select id,group_id,kind,status,jsonb_set(data,'{title}','"Dinner 2"'),deleted from split_entries
  on conflict (id) do update set data=excluded.data,status=excluded.status,deleted=excluded.deleted;
 do $$ begin assert (select created_by::text||updated_by::text from split_entries)='00000000-0000-0000-0000-00000000000a00000000-0000-0000-0000-00000000000b'; end $$;
+-- Comments (v2.8): any member writes, only the writer changes or removes them, and they never carry an amount.
+create function pg_temp.say(txt text, about text default '30000000-0000-0000-0000-000000000001', amt int default 0) returns text language sql as $$
+  select format('insert into split_entries(id,group_id,kind,data) values (gen_random_uuid(),%L,%L,%L)','10000000-0000-0000-0000-000000000001','COMMENT',jsonb_build_object('amount',amt,'note',txt,'ref',about,'payers','{}'::jsonb,'shares','{}'::jsonb)) $$;
+do $$ begin execute pg_temp.say('Was this with tip?'); end $$;
+select pg_temp.refused(pg_temp.say('  '),'1 to 500');
+select pg_temp.refused(pg_temp.say('x','30000000-0000-0000-0000-0000000000ff'),'not in this group');
+select pg_temp.refused(pg_temp.say('x',amt=>5),'no amount');
+select pg_temp.as_user('a');
+select pg_temp.refused($q$update split_entries set data=jsonb_set(data,'{note}','"changed"') where kind='COMMENT'$q$,'Only the writer');
+select pg_temp.refused($q$update split_entries set deleted=true where kind='COMMENT'$q$,'Only the writer');
+select pg_temp.as_user('b');
+update split_entries set deleted=true where kind='COMMENT';
+-- Foreign bills and photos.
+update split_entries set data=data||'{"currency":"USD","foreignAmount":"0.12","fxRate":"83.2","photo":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg"}' where kind='EXPENSE';
+select pg_temp.refused($q$update split_entries set data=data||'{"photo":"../../x.jpg"}' where kind='EXPENSE'$q$,'photo name');
+select pg_temp.refused($q$update split_entries set data=data||'{"currency":"usd"}' where kind='EXPENSE'$q$,'3-letter');
+insert into storage.objects(bucket_id,name) values ('split-photos','10000000-0000-0000-0000-000000000001/a.jpg');
+select pg_temp.refused($q$update storage.objects set name='10000000-0000-0000-0000-000000000001/b.jpg' where bucket_id='split-photos'$q$,'no rows');
+select pg_temp.refused($q$insert into storage.objects(bucket_id,name) values ('split-photos','not-a-group/a.jpg')$q$,'row-level security');
+select pg_temp.as_user('c');
+do $$ begin assert (select count(*) from storage.objects where bucket_id='split-photos')=0; end $$;
+select pg_temp.refused($q$insert into storage.objects(bucket_id,name) values ('split-photos','10000000-0000-0000-0000-000000000001/c.jpg')$q$,'row-level security');
+select pg_temp.as_user('b');
 -- Payments: only the receiver confirms.
 select pg_temp.refused(pg_temp.pay('CONFIRMED',500,'b','a'),'Only the receiver');
 select pg_temp.refused(pg_temp.pay('SENT',500,'b','b'),'between two people');

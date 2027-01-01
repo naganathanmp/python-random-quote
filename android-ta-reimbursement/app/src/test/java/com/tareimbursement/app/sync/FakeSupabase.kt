@@ -53,9 +53,13 @@ class FakeSupabase : Dispatcher() {
                 if (!splitMember(u, row.getString("group_id"))) return err(403, "rls")
                 val d = row.getJSONObject("data")
                 if (listOf("payers", "shares").flatMap { d.getJSONObject(it).keys().asSequence().toList() }.any { splitMembers[it]?.optString("group_id") != row.getString("group_id") }) return err(400, "Someone in the split is not in this group")
+                if (row.getString("kind") == "COMMENT") {
+                    if (cur != null && cur.optString("created_by") != u.id) return err(400, "Only the writer can change a comment")
+                    if (splitEntries[d.optString("ref")]?.optString("group_id") != row.getString("group_id")) return err(400, "The expense is not in this group")
+                }
                 fun sum(k: String) = d.getJSONObject(k).let { o -> o.keys().asSequence().sumOf { m -> o.getLong(m) } }
                 if (sum("payers") != d.getLong("amount") || sum("shares") != d.getLong("amount")) return err(400, "The split does not add up to the amount")
-                val payee = d.getJSONObject("shares").keys().next(); val st = row.optString("status")
+                val payee = d.getJSONObject("shares").keys().asSequence().firstOrNull().orEmpty(); val st = row.optString("status")
                 if (row.getString("kind") == "PAYMENT" && !speaks(u, payee) && (if (cur == null) st != "SENT" else st != cur.optString("status") || cur.optString("status") == "CONFIRMED" && row.optBoolean("deleted"))) return err(400, "Only the receiver can confirm a payment")
             }
         }
@@ -120,6 +124,14 @@ class FakeSupabase : Dispatcher() {
         val u = userOf(request) ?: return err(401, "JWT expired")
 
         // ---------------- storage
+        if (path.startsWith("/storage/v1/object/") && path.contains("/split-photos/")) {
+            val key = URLDecoder.decode(path.substringAfter("/split-photos/"), "UTF-8")
+            if (!splitMember(u, key.substringBefore('/'))) return err(403, "new row violates row-level security policy")
+            if (request.method == "POST" && refuseUploads) return err(400, "Bucket not found")
+            if (request.method == "POST" && key in files) return err(400, "The resource already exists")
+            return if (request.method == "POST") { files[key] = bytes; json(200, JSONObject().put("Key", key)) }
+            else files[key]?.let { MockResponse().setResponseCode(200).setBody(Buffer().write(it)) } ?: err(400, "Object not found")
+        }
         if (path.startsWith("/storage/v1/object/")) {
             val key = URLDecoder.decode(path.substringAfter("/bills/"), "UTF-8")
             val pid = key.substringBefore('/')
